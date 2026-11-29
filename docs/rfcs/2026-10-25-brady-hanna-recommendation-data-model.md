@@ -1,4 +1,4 @@
-<!-- docs/rfcs/2026-10-25-recommendation-data-model.md -->
+<!-- docs/rfcs/2026-10-25-brady-hanna-recommendation-data-model.md -->
 
 # RFC: Recommendation Data Model for BeaverLink
 
@@ -10,14 +10,14 @@
 | --- | --- |
 | Author | Brady Hanna |
 | Date | 2026-10-25 |
-| Status | Proposed |
-| Decision Date | (fill when decided) |
-| Deciders | BeaverLink Team |
+| Status | Accepted |
+| Decision Date | 2026-11-29 |
+| Deciders | Brady Hanna |
 | Superseded By | Not applicable |
 
 ## Problem and Context
 
-BeaverLink will recommend connections between Oregon State University students and alumni using profiles, interests, career goals, surveys, and event attendance. PostgreSQL is the proposed database, but the team has not decided how to represent recommendation-related data.
+BeaverLink will recommend connections between Oregon State University students and alumni using profiles, interests, career goals, surveys, and event attendance. The RFC evaluates how to represent recommendation-related data in PostgreSQL.
 
 Some data has stable relationships: users register for events, select interests, and receive recommendations. Other data may change as the partner refines survey questions or as possible OSU Connections integration is explored. The model must support reliable data validation, efficient matching queries, and changes without constant rework.
 
@@ -81,7 +81,7 @@ Keep core entities, standardized interests, event participation, and frequently 
 
 ## Recommendation and Verification Plan
 
-I recommend **Option D: a hybrid relational and JSONB schema**, with JSONB limited to optional or changing fields. Use relational tables for users, profiles, events, registrations, controlled interests, and standardized matching features. Record survey versions, validate all optional responses, and avoid storing the same fact in two authoritative places. This is a proposal, not a team-approved decision.
+The selected model is **Option D: a hybrid relational and JSONB schema**, with JSONB limited to optional or changing fields. Use relational tables for users, profiles, events, registrations, controlled interests, and standardized matching features. Record survey versions, validate all optional responses, and avoid storing the same fact in two authoritative places.
 
 **Planned checks (not yet completed):**
 
@@ -107,11 +107,11 @@ I used ChatGPT to help research PostgreSQL data modeling approaches, compare rel
 
 I reviewed the recommendation in the context of BeaverLink's requirements. Since our matching system will rely on structured information such as career interests, networking goals, and survey responses, I wanted to ensure that the proposed design would support efficient queries without making future changes unnecessarily difficult. I also considered our potential integration with OSU Connections and the fact that we haven't finalized the information we'll collect from users.
 
-Our repository currently has development guidelines and a proposed architecture, but we haven't implemented the database or established automated tests for it. Because of this, the validation plan focuses on future integration tests, schema constraints, and query performance comparisons rather than claiming that the design has already been tested. The final schema will need to be reviewed by the team before implementation.
+At the time of the original draft, the repository had development guidelines and a proposed architecture. Because of this, the validation plan focuses on future integration tests, schema constraints, and query performance comparisons rather than claiming that the design has already been tested. The final schema will need to be reviewed by the team before implementation.
 
 ## Decision
 
-**Proposed:** Use normalized PostgreSQL tables for stable recommendation data and validated JSONB for optional, evolving attributes. Record a decision date and the deciders only after team review; supersede this record if a later decision replaces it.
+**Accepted: Option D (Hybrid Relational + JSONB).** Use normalized PostgreSQL tables for stable recommendation data and validated JSONB for optional, evolving attributes. Brady Hanna recorded this selection on 2026-11-29. Supersede this record if a later decision replaces it.
 
 ## References
 
