@@ -2,7 +2,7 @@
 
 ## What Exists at This Commit
 
-A FastAPI backend scaffold in `backend/` with one endpoint, `GET /health`, and one pytest test. A Vite + React + TypeScript frontend in `frontend/` with a front-end-only demo login (hardcoded accounts in `src/auth/demoUsers.ts`) and a role-based demo experience: a public landing page, and per-role dashboards (student, alumnus, organizer) that illustrate the planned recommendation flow — ranked matches with per-factor "why" breakdowns, event check-ins, and organizer matching-health views. All of it runs on fake in-memory fixtures in `src/data/` (people, events, attendees, computed matches); there is no backend integration, no real authentication, and no database schema yet. `supabase/config.toml` configures local PostgreSQL 17 for development, and CI uses the same major version. CI (`.github/workflows/ci.yml`) runs `ruff` and `pytest` for the backend and `tsc`, `eslint`, Vitest, and `vite build` for the frontend, on every pull request to `dev` and `main`; the frontend job activates now that `frontend/package-lock.json` exists.
+A FastAPI backend scaffold in `backend/` with one endpoint, `GET /health`, and one pytest test. A Vite + React + TypeScript frontend in `frontend/` provides a real Better Auth login and signup flow backed by the separate Node.js auth service. The role-based demo dashboards remain role-based UI demonstrations with fake in-memory fixtures in `src/data/` (people, events, attendees, and computed matches). Authentication identity is separate from application profile types; authenticated users without a profile remain in an incomplete-profile state until a profile model provides an authoritative type. `supabase/config.toml` configures local PostgreSQL 17 for development, and CI uses the same major version. CI (`.github/workflows/ci.yml`) runs `ruff` and `pytest` for the backend and `tsc`, `eslint`, Vitest, and `vite build` for the frontend, on every pull request to `dev` and `main`.
 
 The profile form at `/profile` validates student and alumni input but does not save it.
 
@@ -30,7 +30,7 @@ flowchart LR
   U[Browser] --> FE[React frontend<br/>demo UI, mock data]
   FE --> API[FastAPI backend<br/>scaffold exists]
   API --> DB[(PostgreSQL + pgvector<br/>planned)]
-  FE -.sign-in.-> AUTH[Auth service<br/>undecided]
+  FE -.cookie sessions.-> AUTH[Better Auth Node service]
 ```
 
 ## Interfaces and Contracts
@@ -38,6 +38,8 @@ flowchart LR
 | Endpoint | Status | Contract |
 | --- | --- | --- |
 | `GET /health` | Built | Returns `200` with `{"status": "ok"}`. Tested by `backend/tests/test_health.py`. |
+| `POST /api/auth/request-password-reset` | Built | Better Auth endpoint returns the same success payload for known and unknown emails. `sendResetPassword` uses the configured SMTP adapter. |
+| `POST /api/auth/reset-password` | Built | Better Auth validates the one-use token and 12–128-character password, resets the credential, and revokes existing sessions. |
 | `GET /profiles/me` | Planned | Returns `200` with the signed-in user's profile, or `404` if they have not created one yet. |
 | `PUT /profiles/me` | Planned | Creates or replaces the signed-in user's profile. Returns `200` with the saved profile, or `422` with the invalid fields. |
 | `PUT /events/{event_id}/survey` | Planned | Saves the signed-in user's survey answers for one event. Answers can be edited until the event starts (FR-3). Fields are not decided yet. |
@@ -46,7 +48,41 @@ flowchart LR
 
 Planned rule: all data goes through FastAPI; the frontend never queries the database directly.
 
-Every planned endpoint requires a JWT from Better Auth's JWT plugin in `Authorization: Bearer <token>`, not the session cookie. FastAPI checks it against Better Auth's public keys. A missing or invalid token gets `401`. Users can only read or edit their own profile, because no profile endpoint takes another user's ID.
+### FastAPI authentication contract
+
+The Better Auth JWT plugin provides the token that FastAPI should accept for
+protected API requests. The backend should:
+
+- Read the token from `Authorization: Bearer <token>`.
+- Verify its signature with the cached JWKS document at
+  `${BETTER_AUTH_URL}/api/auth/jwks`. Refresh the JWKS when a token references
+  an unknown `kid`.
+- Require `iss` (issuer) and `aud` (audience) to equal the configured
+  `BETTER_AUTH_URL`.
+- Treat `sub` as the Better Auth user ID. Do not treat the email or a
+  frontend-provided profile field as the identity.
+- Reject expired, malformed, incorrectly signed, or otherwise mismatched
+  tokens with `401 Unauthorized`.
+
+The frontend gets a token from the authenticated Better Auth session with
+`authClient.token()` (the `jwtClient()` plugin is configured in
+[`frontend/src/auth/authClient.ts`](../frontend/src/auth/authClient.ts)). It
+then sends that token to FastAPI on each protected request:
+
+```ts
+const { data, error } = await authClient.token()
+if (error || !data) throw new Error('Unable to authenticate API request')
+
+await fetch('/profiles/me', {
+  headers: { Authorization: `Bearer ${data.token}` },
+})
+```
+
+The Better Auth session cookie is separate from this JWT. The browser uses the
+cookie with the auth service, while FastAPI verifies the bearer token locally
+from the public JWKS and does not need the auth database for every request.
+Users can only read or edit their own profile, because no profile endpoint
+takes another user's ID.
 
 **Profile.** JSON fields use snake_case. A student's `PUT` body:
 
@@ -65,7 +101,7 @@ Every planned endpoint requires a JWT from Better Auth's JWT plugin in `Authoriz
 
 Responses return the same fields plus `updated_at`, which the server sets.
 
-- `profile_type` is `student` or `alumnus`. Someone who is both (an OSU grad now in an OSU grad program) picks how they want to be matched and can change it later. Event roles and admin rights are not part of the profile; they get their own table when events are built.
+- `profile_type` is `student` or `alumnus`. `guest` is planned (see Data Model) once its fields are agreed. Someone who is both (an OSU grad now in an OSU grad program) picks how they want to be matched and can change it later. Event roles and admin rights are not part of the profile; they get their own table when events are built.
 - Students need `student_year` and `major`. Alumni need `graduation_year` (four digits, not in the future) and `industry`.
 - `goals` needs at least one entry. `job_title` and `goal_details` are optional.
 - When a user picks "Other" for industry, `industry` holds the text they typed.
@@ -93,24 +129,49 @@ Responses return the same fields plus `updated_at`, which the server sets.
 
 ## Data Model
 
-None yet. Planned tables: users, profiles, events, event roles (attendee or organizer, per event), surveys, matches. If embeddings are adopted, they go in a separate `profile_embeddings` table so they can be dropped without touching anything else. Profiles and surveys are personal data (see `docs/requirements.md`, C-1).
+None yet. Planned tables: users, profiles, events, event roles (attendee or
+organizer, per event), surveys, matches. The `profiles.profile_type` field is
+the source of truth for application roles (`student`, `alumnus`, or `guest`);
+Better Auth owns identity and credentials only. The frontend may show a null
+role while the profile is incomplete or before the profile has loaded, but it
+must not accept a client-supplied role as authoritative. If embeddings are
+adopted, they go in a separate `profile_embeddings` table so they can be
+dropped without touching anything else. Profiles and surveys are personal data
+(see [`docs/requirements.md`](requirements.md), C-1).
 
 ## Deployment
 
-**Production target.** The walking skeleton (sign in, fill a profile, see one ranked match list) will run as a hosted web app serving requests at a public URL by fall week 10. It runs on free cloud plans, with managed PostgreSQL (Supabase is proposed in an open RFC), so it does not wait on OSU hosting. The partner, the OSU Alumni Association, agreed to free cloud hosting when the whole team asked at the in-person meeting on 2026-10-16. The accounts are registered to an email the partner provides, so the partner owns them and the team has access during the project. That email has not been requested yet (see `docs/risks.md`). The specific host is not picked yet; the free plans under consideration are Vercel and Cloudflare. Owner: Benjamin Smithynunta, by 2026-11-08.
+**Production target.** The walking skeleton (sign in, fill a profile, see one ranked match list) will run as a hosted web app serving requests at a public URL by fall week 10. It runs on free cloud plans, on Vercel (picked in #10 on 2026-11-15) with Supabase as hosted PostgreSQL only (RFC accepted 2026-11-18), so it does not wait on OSU hosting. The partner, the OSU Alumni Association, agreed to free cloud hosting when the whole team asked at the in-person meeting on 2026-10-16. The accounts are registered to an email the partner provides, so the partner owns them and the team has access during the project. We asked for that email on 2026-11-06; the OSU Foundation is reviewing the request, so production waits on it (risk R1, #9). Owner: Benjamin Smithynunta.
+
+**Supabase Data API.** Nothing calls Supabase's REST or GraphQL endpoints, so the Data API must be off before real data goes in. If the `better_auth` schema were exposed through it, `jwks` would leak the token signing key (anyone could forge tokens FastAPI accepts) and `account` would leak password hashes. `supabase/config.toml` still has `[api] enabled = true` for local development.
 
 **Today.** The backend runs only locally (see README.md). Staging and rollback are planned in `docs/risks.md`.
 
 ## Decisions Deferred on Purpose
 
-Each has a proposed RFC, either in `docs/rfcs/` or in an open pull request:
+Database host and login library are decided: Supabase as hosted Postgres with Better Auth (accepted, `docs/rfcs/2026-10-25-supabase-benjamin-s.md`). The rest each have a proposed RFC, either in `docs/rfcs/` or in an open pull request:
 
-- Database host and login library (Supabase Postgres with Better Auth, proposed).
 - Profile data source and sign-in method (hybrid with swappable sources, proposed).
 - Whether v1 matching uses stored embeddings (local model, separate table, off by default, proposed).
 
 ## Open Technical Questions
 
-- Can Vercel or Cloudflare's free plan run FastAPI, and a Node auth service next to it if Better Auth is chosen?
+- Can Vercel's free plan run the Node auth service next to FastAPI? Untested until the RFC's spike (by 2026-12-06).
 - Which OAuth providers can alumni use (Google, LinkedIn, OSU)?
 - Does the CI Postgres image need extra extensions once migrations exist?
+
+## Testing architecture
+
+Frontend authentication behavior is tested with Vitest and Testing Library.
+Browser auth calls are mocked at the Better Auth client boundary; protected
+routes, validation, and password recovery UI behavior run as React components.
+
+The auth service is tested over HTTP against a disposable plain PostgreSQL
+database. These tests apply the SQL migrations twice, exercise Better Auth
+signup/login/logout/session/reset endpoints, and inspect synthetic database
+rows. SMTP delivery is disabled in integration tests; reset tokens are read
+only from the temporary verification table to complete the real reset flow.
+
+GitHub Actions runs frontend, FastAPI, and auth checks in separate jobs. The
+auth job provisions `postgres:17-alpine`, waits for readiness, and supplies
+test-only environment variables with SSL disabled.
