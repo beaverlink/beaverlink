@@ -5,6 +5,8 @@ import type { AuthContextValue } from './types'
 // exports a component, keeping React Fast Refresh happy.
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined)
 
+// Pages use this hook instead of reading the context directly. Throwing here
+// makes a missing AuthProvider visible during development.
 export function useAuth(): AuthContextValue {
   const value = useContext(AuthContext)
   if (!value) {
