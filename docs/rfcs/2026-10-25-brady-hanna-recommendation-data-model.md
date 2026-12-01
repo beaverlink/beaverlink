@@ -1,126 +1,128 @@
-<!-- docs/rfcs/2026-10-25-recommendation-data-model.md -->
-
 # RFC: Recommendation Data Model for BeaverLink
-
-<!-- Decision record header. Leave Status as "Proposed" until your team decides.
-     Then fill in the outcome and the decision date.
-     The document stays where it is; this header is what makes it a record. -->
 
 | Field | Value |
 | --- | --- |
 | Author | Brady Hanna |
-| Date | 2026-10-25 |
-| Status | Proposed |
-| Decision Date | (fill when decided) |
-| Deciders | BeaverLink Team |
-| Superseded By | Not applicable |
+| Original date | October 25, 2026 |
+| Revised | November 19, 2026 |
+| Status | Accepted |
+| Decision recorded | November 29, 2026 |
+| Recorded by | Brady Hanna |
 
 ## Problem and Context
 
-BeaverLink will recommend connections between Oregon State University students and alumni using profiles, interests, career goals, surveys, and event attendance. PostgreSQL is the proposed database, but the team has not decided how to represent recommendation-related data.
+BeaverLink is a networking platform for Oregon State University students and alumni. It helps participants find relevant contacts before and during events. Participants describe interests, career goals, and preferred conversations; the system combines these with event participation to recommend introductions. Useful recommendations require trustworthy profiles, not merely a matching formula.
 
-Some data has stable relationships: users register for events, select interests, and receive recommendations. Other data may change as the partner refines survey questions or as possible OSU Connections integration is explored. The model must support reliable data validation, efficient matching queries, and changes without constant rework.
+The team plans to use React for the website, FastAPI for application endpoints and matching features, PostgreSQL hosted through Supabase for persistence, and a separate Better Auth service for authentication. The authentication/database connection has progressed during fall development, but that does not establish that the recommendation-domain schema described here has been implemented or validated [6]. This RFC concerns how those application records should be modeled, not whether PostgreSQL or Better Auth should be replaced.
 
-This choice affects API contracts, feature extraction, and migrations. It becomes harder to reverse once real profiles and responses are stored. Deferring it would allow mock-data experimentation, but delay database-backed workflows and testing.
+Some relationships are predictable: people register for events and share controlled interests. Others are unsettled: surveys may change, and OSU Connections data permissions are unconfirmed. We must choose which attributes belong in relational tables, which may use flexible documents, and how matching features are extracted consistently.
+
+This decision is needed before persistent workflows spread through the API. Without it, scoring prototypes can use synthetic JSON, but cannot test real database constraints, migrations, or event queries. A rigid schema risks repeated migrations; unconstrained documents risk inconsistent recommendations. With personal data stored, reversal requires coordinated API, migration, and deletion changes. Another team is working on the product, strengthening the need for a shared contract.
 
 ## Options
 
 ### Option A: Normalized Relational Schema
 
-Store users, events, registrations, interests, survey questions, and answers in related tables with primary and foreign keys.
+Create related tables for profiles, events, registrations, interests, survey definitions, and typed answers. Primary and foreign keys protect relationships; uniqueness constraints can prevent duplicate registrations. A survey could use question, survey_version, and answer records rather than a new column for every question.
 
-**Benefits:** Strong integrity, predictable types, conventional SQL joins, and consistent inputs for matching.
+Benefits: Stable types, straightforward joins, clear field ownership, and integrity checks [2]. Costs: New answer formats may require migrations or more complicated question-and-answer tables; joins increase implementation work. Relational modeling is flexible but deliberate.
 
-**Costs:** New response shapes or external attributes may require more tables, joins, or migrations. A question-and-answer design can accommodate many new questions without changing the schema.
+Appropriate if: The partner settles on a stable questionnaire and matching features early, with most values repeatedly filtered, counted, or compared across users and events.
 
-**Best when:** Matching attributes and survey response types are reasonably stable.
+### Option B: Mostly JSONB Documents
 
-### Option B: Mostly JSONB
+Keep profiles and survey responses mainly as JSONB objects, with only minimal relational identifiers. PostgreSQL can store, search, and selectively index JSONB contents [1, 3].
 
-Store profile attributes and survey responses primarily in PostgreSQL JSONB documents. PostgreSQL supports JSONB operators and selected indexed searches [1, 3].
+Benefits: Optional questions can change without changing tables; documents can be retrieved by survey version. Costs: JSON validity is not domain validity. Required keys, types, categories, and relationships need separate enforcement. Divergent documents complicate feature extraction; broad indexes increase storage and write overhead.
 
-**Benefits:** Flexible optional fields; fewer migrations for evolving profile structures.
+Appropriate if: Profiles are genuinely heterogeneous, attributes are rarely joined across participants, and the application can maintain strong versioned validation. BeaverLink's expected cross-user matching makes this a poor default for core fields.
 
-**Costs:** Field types, required keys, and answer categories need explicit validation. Queries and consistent feature extraction may become harder as documents diverge.
+### Option C: Defer Persistent Recommendation Modeling
 
-**Best when:** Most attributes vary substantially and are usually retrieved as whole documents.
+Continue experimenting with synthetic Python dictionaries or JSON fixtures while product requirements are clarified. Authentication and other independent infrastructure work can proceed without committing to recommendation tables.
 
-### Option C: Do Nothing — Defer Persistent Modeling
+Benefits: Avoids assumptions about survey questions and data permissions. Costs: Postpones attendee queries, integrity tests, persistence integration, and migration rehearsal; mocks may hide missing or invalid responses.
 
-Continue testing matching with synthetic Python objects or JSON files while awaiting clearer survey and integration requirements.
+Appropriate if: A decisive partner requirement is expected immediately and recommendation persistence is not on the next sprint's critical path. It is a credible short pause, not a sustainable implementation plan.
 
-**Benefits:** Avoids designing around unconfirmed assumptions.
+### Option D: Hybrid Relational and JSONB Schema
 
-**Costs:** Delays persistence, relational integrity checks, API/database integration, and representative query testing.
+Represent people, events, registrations, controlled interests, networking-goal categories, and standardized scoring inputs relationally. Keep versioned, optional, experimental survey responses in validated JSONB, associated with a relational profile or survey submission.
 
-**Best when:** A critical partner decision is imminent and persistent workflows are not needed in the next sprint.
+For example, an event registration belongs in a relational table because the platform must enforce who can attend which event. A selected interest such as "data engineering" should reference a controlled category so two respondents do not create slightly different labels. An exploratory free-text prompt such as "What would you enjoy discussing at this event?" can remain in a JSONB response with a declared survey version. An unapproved OSU Connections attribute should not be stored in either place.
 
-### Option D: Hybrid Relational + JSONB
-
-Keep core entities, standardized interests, event participation, and frequently queried matching attributes relational. Use validated JSONB for optional or experimental responses whose shape is unsettled.
-
-**Benefits:** Retains relational integrity and consistent scoring features while allowing carefully bounded flexibility.
-
-**Costs:** Requires clear rules about which representation is authoritative; duplication could create conflicting values.
-
-**Best when:** Core relationships are known but some questions and integration fields remain uncertain, as with BeaverLink.
+Benefits: Preserves relationships and repeatable features while supporting experiments. Costs: Requires promotion rules, validation, and one authoritative source per field. Appropriate if: Core entities are known but surveys and integrations remain uncertain, as with BeaverLink.
 
 ## Analysis
 
-**Integrity and maintenance.** PostgreSQL constraints enforce valid relationships and prevent duplicate or orphaned records [2]. BeaverLink needs these protections for registrations and recommendations regardless of how optional answers are stored. JSONB does not automatically enforce an application-specific answer schema. A hybrid model can keep canonical identifiers and common attributes relational while validating optional JSONB fields through FastAPI. The team must define a single source of truth for every attribute.
+Integrity and correctness. Duplicate registrations can repeat attendees; orphaned interests can distort scores. PostgreSQL's key, unique, and check constraints protect stable relationships [2]. JSONB syntax validation cannot guarantee a valid interest code or required response [1]. Options A and D retain database guarantees; B requires additional application checks. C delays discovery of database failures.
 
-**Query performance.** Initial matching will likely filter attendees by event and compare structured interests and goals. Relational indexes and joins are a natural fit. JSONB supports GIN indexing for certain operations, but not every predicate benefits equally [1, 3]. Neither approach has been benchmarked for BeaverLink; performance should be measured with representative synthetic datasets and EXPLAIN ANALYZE, not assumed.
+Where the relational/JSONB line falls. A field belongs relationally when its definition is stable and it drives joins, authorization, filters, reports, or common scoring. Event membership and controlled goals meet that test. JSONB fits optional, versioned prompts mainly read as complete submissions. Every document needs a version, allowed types, size limit, and FastAPI validation. When an experimental answer becomes a common filter or score, migrate it into a typed field or answer table. No fact should be independently editable in both places; derived features should identify source and version.
 
-**Changing requirements.** New survey questions do not always require migrations in a normalized question/answer system, but new answer formats might. JSONB can absorb unfamiliar fields more readily, shifting some complexity to runtime validation and analytics. PostgreSQL supports schema changes, although certain alterations can lock or rewrite data [4]. The hybrid approach reserves flexibility for genuinely unsettled fields without weakening the entire model.
+Query performance. BeaverLink first filters candidates by event, then compares interests and goals. Relational joins and indexes support this. JSONB offers containment operators and GIN indexes, whose value depends on query and data distribution [1, 3]. Indexes consume space and write time. No comparative benchmarks exist. Synthetic tests must measure retrieval plus extraction, using EXPLAIN (ANALYZE, BUFFERS) [7], particularly for time-sensitive event use.
 
-**Recommendation quality.** Consistent, typed features help the matching engine distinguish absent responses from explicit choices and avoid inconsistent category names. Core interests and networking goals should be standardized. Free-text responses can remain available for future semantic matching without committing now to embeddings or vector search. FastAPI should expose a versioned, tested feature-extraction contract independent of how the raw data is stored.
+Change and migration cost. A normalized answer system can add questions without new tables, although new types still require changes. JSONB absorbs evolving shapes while shifting work to validation, backfills, and analytics. PostgreSQL alterations can require locks [4]. Option D pilots optional prompts without changing registrations and promotes stabilized fields by migration; maintaining that boundary costs effort.
 
-**Privacy and cost.** Both relational fields and JSONB may contain personal information. JSONB is not permission to retain arbitrary OSU Connections data; access, retention, and data minimization need partner approval. Because each persistent option uses PostgreSQL, the main cost difference is development and maintenance effort rather than software licensing. No measured cost or throughput comparison currently exists.
+Recommendation quality and explainability. "Machine learning" and "ML" need deliberate normalization to be comparable. Controlled interests and typed goals enable reproducible matching and explanations. Approved free text may support later semantic experiments, but embeddings are outside scope. FastAPI extraction must distinguish unanswered, inapplicable, and negative choices, with a versioned contract so storage changes cannot silently alter scores.
 
-**Reversibility.** Before real data exists, revising a schema is manageable. Later, changes may require backfills, compatibility work, and coordinated API updates. This makes a small, validated initial schema preferable to either premature over-design or indefinite deferral.
+Privacy, security, and operational cost. Both tables and JSONB can hold personal data; document storage is not a privacy exemption. Optional fields can be particularly risky because an unconstrained response may include information the platform did not intend to collect. Collection must be limited to approved purposes, visibility must be checked on server endpoints, and deletion must reach raw answers and derived features. The existing Better Auth service authenticates users, while FastAPI still must authorize access to application data; authentication alone cannot protect one user's profile from another [6]. PostgreSQL has a permissive open-source license [5], so the deciding costs here are implementation effort, operational validation, and migration risk rather than a new database-license fee. Hosting and third-party data terms remain separate constraints.
+
+Cross-team integration and reversibility. The online team may implement screens or endpoints assuming different field definitions. Shared schema proposals, survey versions, and API contracts reduce this risk; migration ownership and breaking-change notices remain necessary. Option D is easy to revise before real records but later needs backfills and a controlled cutover. Option C postpones learning; B can increase extraction work as documents become scoring sources.
+
+Option D best fits current evidence. Its main risk is an ambiguous boundary, addressed by explicit rules and tests.
 
 ## Recommendation and Verification Plan
 
-I recommend **Option D: a hybrid relational and JSONB schema**, with JSONB limited to optional or changing fields. Use relational tables for users, profiles, events, registrations, controlled interests, and standardized matching features. Record survey versions, validate all optional responses, and avoid storing the same fact in two authoritative places. This is a proposal, not a team-approved decision.
+The selected design is Option D: hybrid relational storage with strictly bounded JSONB. The first schema should include relational profiles, events, registrations, controlled interests, goal categories, survey definitions and versions, and a submission record containing optional validated JSONB answers. The service should expose one tested transformation from stored responses to typed matching features. Survey versions and feature-extractor versions should be recorded so results can be reproduced.
 
-**Planned checks (not yet completed):**
+The boundary is governed by three rules: (1) identifiers, permissions, event membership, and regularly compared values are relational; (2) evolving prompts may use JSONB only with an explicit version and validated shape; and (3) a field promoted into standardized matching must receive a reviewed migration and one authoritative source. The proposed acceptance tests below are future work, not results already obtained.
 
-1. **Schema prototype:** Insert synthetic users, events, interests, and varied survey answers. **Pass:** CRUD operations work; foreign keys and uniqueness constraints reject invalid records.
-2. **Feature extraction:** Convert stored answers into typed features for the matching engine. **Pass:** Equivalent answers yield equivalent features; missing and malformed values are handled explicitly.
-3. **Query evaluation:** Measure event-attendee retrieval with different synthetic data sizes using `EXPLAIN ANALYZE` and API timings. **Pass:** Results are correct and meet a latency target established with the team and partner.
-4. **Schema evolution:** Add an optional question and a standardized interest. **Pass:** Existing records remain readable; no destructive migration is necessary for the optional field.
-5. **Privacy review:** Identify permitted fields, visibility, retention, and any approved OSU Connections access. **Pass:** Partner requirements are documented and unauthorized access tests fail as intended.
+1. Schema and authorization tests. Seed 1,000 synthetic profiles across several events. Attempt duplicate registrations, invalid interest IDs, mismatched user references, oversized payloads, malformed answers, and unauthorized reads. Pass: Database constraints reject invalid relationships; every malformed document is rejected with a useful API error; users cannot retrieve protected profile or answer fields through another account.
 
-If nearly all attributes become stable and standardized, reconsider Option A. If authorized external data is unusually variable, revisit the JSONB boundary. Any substantial later reversal should be recorded in a superseding RFC.
+2. Feature reproducibility tests. Prepare fixtures covering matching answers, spelling variants mapped to one interest code, unanswered questions, deleted answers, and two survey versions. Run extraction repeatedly and compare expected vectors. Pass: Identical inputs and versions yield identical features; every missing/invalid case has a documented outcome; no unapproved optional data silently becomes a ranking feature.
+
+3. Performance comparison. Seed datasets of 1,000 and 10,000 synthetic profiles with events containing up to 500 participants. Measure end-to-end retrieval plus feature preparation over at least 100 representative requests, separately recording database plans and API timings. Provisional pass target: p95 under 500 ms for a 500-person event in the documented test environment, with no missing or duplicate candidates. The team should confirm the budget with the partner before acceptance. Report actual values rather than treating this proposed target as a measured result.
+
+4. Schema-evolution and migration rehearsal. Add a new optional prompt, then promote one approved and frequently queried field from JSONB into a typed relational representation on a copy of synthetic data. Compare row counts, keyed identifiers, and normalized value checksums before and after cutover. Pass: Zero unexpected row loss, all prior survey versions remain readable, and rollback instructions restore the original state if verification fails.
+
+5. Privacy and cross-team review. Produce a field inventory naming purpose, source, sensitivity, visibility, and retention expectations; have both development teams review the schema and example API payloads. Pass: Partner approval exists before importing real external data, unauthorized endpoints fail tests, ownership of migrations is recorded, and both teams sign off on one versioned contract.
+
+The evidence for implementation acceptance should include migration files, automated test output, recorded plans/latencies, API fixtures, and partner sign-off. Failing any integrity or privacy check blocks adoption regardless of speed. If nearly every response becomes stable, reconsider Option A; if approved external data becomes unusually heterogeneous, reconsider the JSONB boundary through a superseding RFC.
 
 ## Constraints
 
-**Data and confidentiality:** Use synthetic profiles until the partner approves actual data collection and hosting. OSU Connections access and reuse are not confirmed. Apply data minimization, authorization, and deletion rules to both structured and JSONB content; do not expose confidential partner information in public repositories or AI prompts.
+Personal data and authorization. Profiles concern real students and alumni. Use synthetic information until the partner authorizes collection, hosting, and visibility. Only collect fields needed for networking; apply access control to both JSONB documents and relational rows; document retention and deletion behavior before production. These requirements rule out an unrestricted "store every possible attribute" interpretation of Option B and constrain Option D's optional fields.
 
-**Licensing and IP:** PostgreSQL uses the PostgreSQL License [5]. Project-partner agreements and third-party data terms may introduce additional restrictions that remain to be verified.
+External data and intellectual property. Access to OSU Connections, its data types, and reuse permissions are not confirmed. No design may assume a bulk profile import or use scraped fields as a reliable feature source. The team must examine partner agreements and external terms before changing this restriction. PostgreSQL's license permits the intended use, subject to its notice requirements [5]; other services' terms must be reviewed independently.
 
-**Scope:** This RFC covers data representation, not database hosting, authentication, or the matching algorithm itself.
+Parallel-team coordination. An online team is also working on the product, as noted in instructor feedback. Before shared database or API changes, the two teams should identify schema and migration ownership, coordinate field naming and versioning, agree on backward-compatible payload changes, and review any breaking modification. Their precise division of work still needs confirmation. This constraint favors an explicit hybrid data contract over undocumented per-team conventions.
+
+Scope and hosting. The RFC does not select a cloud provider, change the Better Auth boundary, or approve a particular ranking algorithm. The team currently plans Supabase-hosted PostgreSQL through ordinary database connections. A future host change should preserve schema and migration portability rather than make the recommendation model depend on a provider-only data interface.
 
 ## Delegation and Validation
 
-I used ChatGPT to help research PostgreSQL data modeling approaches, compare relational tables with JSONB, and organize the findings into an RFC. I provided context about BeaverLink's planned functionality, technology stack, and the assignment requirements. ChatGPT helped identify tradeoffs involving data integrity, query performance, flexibility, and maintainability, as well as suggest tests for evaluating the proposed hybrid schema.
+I used ChatGPT to organize this RFC, compare relational and JSONB approaches, propose example storage boundaries, and draft verification criteria. I supplied BeaverLink's intended matching and event workflows, the planned React/FastAPI/PostgreSQL/Better Auth architecture, the original RFC, the peer-review comments, and the assignment rubric. I did not provide real student or alumni profiles, partner credentials, database contents, or confidential OSU Connections exports. No AI-generated benchmark or fabricated peer opinion is presented as project evidence.
 
-I reviewed the recommendation in the context of BeaverLink's requirements. Since our matching system will rely on structured information such as career interests, networking goals, and survey responses, I wanted to ensure that the proposed design would support efficient queries without making future changes unnecessarily difficult. I also considered our potential integration with OSU Connections and the fact that we haven't finalized the information we'll collect from users.
+I validated the underlying database claims against PostgreSQL's official documentation for JSONB behavior, constraints, indexing, table changes, query analysis, and licensing [1-5, 7]. I compared the recommendation with team development status notes, which describe progress on authentication/database connectivity but do not establish that recommendation tables or performance baselines have been tested [6]. I specifically rechecked integrity assumptions because orphaned records would affect ranking, the validation boundary because inconsistent answers would change features, and authorization assumptions because personal-data exposure would be the highest-cost failure.
 
-Our repository currently has development guidelines and a proposed architecture, but we haven't implemented the database or established automated tests for it. Because of this, the validation plan focuses on future integration tests, schema constraints, and query performance comparisons rather than claiming that the design has already been tested. The final schema will need to be reviewed by the team before implementation.
+The practical validation gate is still ahead: the team must review a concrete schema migration and FastAPI payload examples, run synthetic integration and authorization tests, inspect measured query plans, and obtain partner approval on collected fields. I cannot claim those checks passed from a written design alone. The peer reviewer supported the four-option framing and identified the relational/JSONB boundary as the strongest improvement. I incorporated concrete examples and migration rules. Instructor comments prompted the parallel-team constraint and access dates. No second peer review was available to me during this revision, so none is invented.
 
 ## Decision
 
-**Proposed:** Use normalized PostgreSQL tables for stable recommendation data and validated JSONB for optional, evolving attributes. Record a decision date and the deciders only after team review; supersede this record if a later decision replaces it.
+**Accepted — Option D (Hybrid Relational + JSONB).** Use relational PostgreSQL tables for authoritative entities and standardized scoring attributes, and versioned, validated JSONB only for optional or evolving survey responses. Any materially different future choice should supersede this RFC rather than silently edit its decision history.
 
 ## References
 
-[1] PostgreSQL Global Development Group. [JSON Types](https://www.postgresql.org/docs/current/datatype-json.html).
+[1] PostgreSQL Global Development Group. JSON Types (PostgreSQL 18 documentation). https://www.postgresql.org/docs/18/datatype-json.html. Accessed November 19, 2026.
 
-[2] PostgreSQL Global Development Group. [Constraints](https://www.postgresql.org/docs/current/ddl-constraints.html).
+[2] PostgreSQL Global Development Group. Constraints (PostgreSQL 18 documentation). https://www.postgresql.org/docs/18/ddl-constraints.html. Accessed November 19, 2026.
 
-[3] PostgreSQL Global Development Group. [GIN Indexes](https://www.postgresql.org/docs/current/gin.html).
+[3] PostgreSQL Global Development Group. GIN Indexes (PostgreSQL 18 documentation). https://www.postgresql.org/docs/18/gin.html. Accessed November 19, 2026.
 
-[4] PostgreSQL Global Development Group. [ALTER TABLE](https://www.postgresql.org/docs/current/sql-altertable.html).
+[4] PostgreSQL Global Development Group. ALTER TABLE (PostgreSQL 18 documentation). https://www.postgresql.org/docs/18/sql-altertable.html. Accessed November 19, 2026.
 
-[5] PostgreSQL Global Development Group. [PostgreSQL License](https://www.postgresql.org/about/licence/).
+[5] PostgreSQL Global Development Group. PostgreSQL License. https://www.postgresql.org/about/licence/. Accessed November 19, 2026.
+
+[6] BeaverLink team development context reported by author, October-November 2026, including authentication integration status discussed November 17; implementation files referenced in team reports include auth/src/auth.integration.test.ts and auth/src/server.ts. These status reports were not treated as audited recommendation-schema evidence.
+
+[7] PostgreSQL Global Development Group. Using EXPLAIN (PostgreSQL 18 documentation). https://www.postgresql.org/docs/18/using-explain.html. Accessed November 19, 2026.
