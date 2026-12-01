@@ -7,21 +7,64 @@ import { Logo } from '../components/Logo'
 import { useAuth } from '../auth/useAuth'
 import osuCampus from '../assets/osu-campus.png'
 
+// Sign-up limits match the reset/signup rules described in
+// [docs/requirements.md](../../../docs/requirements.md).
+// Sign-in intentionally does not enforce these limits; existing accounts may
+// use shorter passwords created before the current signup rules.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const MIN_PASSWORD_LENGTH = 12
+const MAX_PASSWORD_LENGTH = 128
+
+// The password fields in this page share the same show/hide control.
+// Input itself is implemented separately in
+// [../components/Input.tsx](../components/Input.tsx).
+function PasswordVisibilityButton({
+  visible,
+  onToggle,
+  fieldLabel,
+}: {
+  visible: boolean
+  onToggle: () => void
+  fieldLabel: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className="rounded-lg px-2 py-1 text-xs font-semibold text-stone-500 hover:text-ink focus:outline-none focus:ring-2 focus:ring-osu/40"
+      aria-label={`${visible ? 'Hide' : 'Show'} ${fieldLabel}`}
+      aria-pressed={visible}
+    >
+      {visible ? 'Hide' : 'Show'}
+    </button>
+  )
+}
 
 export function LoginPage() {
+  // Login and signup calls, plus the shared loading state, live in
+  // [../auth/useAuth.ts](../auth/useAuth.ts). See
+  // [../auth/types.ts](../auth/types.ts) for the auth return types.
   const { login, signup, isLoading } = useAuth()
   const navigate = useNavigate()
 
+  // These fields stay local because they belong only to this form. The auth
+  // provider, not this page, owns the signed-in user and session.
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [nameError, setNameError] = useState('')
   const [emailError, setEmailError] = useState('')
   const [passwordError, setPasswordError] = useState('')
+  const [confirmPasswordError, setConfirmPasswordError] = useState('')
   const [formError, setFormError] = useState('')
 
+  // Check the fields that apply to the current mode before calling auth.
+  // Signup needs extra name and password checks; sign-in only needs email
+  // and a non-empty password.
   function validate(): boolean {
     let ok = true
     if (mode === 'signup' && !name.trim()) {
@@ -44,12 +87,41 @@ export function LoginPage() {
     if (!password) {
       setPasswordError('Password is required.')
       ok = false
+    } else if (
+      mode === 'signup' &&
+      password.length < MIN_PASSWORD_LENGTH
+    ) {
+      setPasswordError('Password must be at least 12 characters.')
+      ok = false
+    } else if (
+      mode === 'signup' &&
+      password.length > MAX_PASSWORD_LENGTH
+    ) {
+      setPasswordError('Password must be 128 characters or fewer.')
+      ok = false
     } else {
       setPasswordError('')
+    }
+
+    if (mode === 'signup') {
+      if (!confirmPassword) {
+        setConfirmPasswordError('Confirm your password.')
+        ok = false
+      } else if (password !== confirmPassword) {
+        setConfirmPasswordError('Passwords do not match.')
+        ok = false
+      } else {
+        setConfirmPasswordError('')
+      }
+    } else {
+      setConfirmPasswordError('')
     }
     return ok
   }
 
+  // Keep navigation and auth errors here so the form has one submit path.
+  // A successful sign-in or signup is sent to /home, which is protected in
+  // [../App.tsx](../App.tsx).
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setFormError('')
@@ -65,6 +137,21 @@ export function LoginPage() {
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Unable to sign in.')
     }
+  }
+
+  function switchMode() {
+    // Switching modes starts a clean form. Password fields are cleared so a
+    // password typed for one mode never carries over to the other.
+    setMode(mode === 'signup' ? 'signin' : 'signup')
+    setPassword('')
+    setConfirmPassword('')
+    setShowPassword(false)
+    setShowConfirmPassword(false)
+    setNameError('')
+    setEmailError('')
+    setPasswordError('')
+    setConfirmPasswordError('')
+    setFormError('')
   }
 
   return (
@@ -115,7 +202,11 @@ export function LoginPage() {
             </p>
           </header>
 
-          <form onSubmit={handleSubmit} noValidate className="mt-7 flex flex-col gap-4">
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            className="mt-7 flex flex-col gap-4"
+          >
             {mode === 'signup' && (
               <Input
                 label="Name"
@@ -140,14 +231,46 @@ export function LoginPage() {
             />
             <Input
               label="Password"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               name="password"
-              placeholder="••••••••"
-              autoComplete="current-password"
+              placeholder={
+                mode === 'signup' ? 'At least 12 characters' : '••••••••'
+              }
+              autoComplete={
+                mode === 'signup' ? 'new-password' : 'current-password'
+              }
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               error={passwordError}
+              trailing={
+                <PasswordVisibilityButton
+                  visible={showPassword}
+                  onToggle={() => setShowPassword((visible) => !visible)}
+                  fieldLabel="password"
+                />
+              }
             />
+            {mode === 'signup' && (
+              <Input
+                label="Confirm password"
+                type={showConfirmPassword ? 'text' : 'password'}
+                name="confirm-password"
+                placeholder="Re-enter your password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                error={confirmPasswordError}
+                trailing={
+                  <PasswordVisibilityButton
+                    visible={showConfirmPassword}
+                    onToggle={() =>
+                      setShowConfirmPassword((visible) => !visible)
+                    }
+                    fieldLabel="confirm password"
+                  />
+                }
+              />
+            )}
 
             {formError && (
               <p
@@ -179,6 +302,19 @@ export function LoginPage() {
                   ? 'Create account'
                   : 'Sign in'}
             </Button>
+            {mode === 'signin' && (
+              <>
+                {/* The route and reset flow are defined in
+                    ../App.tsx and ../pages/ForgotPasswordPage.tsx. */}
+                <button
+                  type="button"
+                  className="text-right text-sm font-semibold text-osu underline-offset-2 hover:underline"
+                  onClick={() => navigate('/forgot-password')}
+                >
+                  Forgot password?
+                </button>
+              </>
+            )}
           </form>
 
           <p className="mt-8 text-center text-sm text-stone-500">
@@ -186,13 +322,7 @@ export function LoginPage() {
             <button
               type="button"
               className="font-semibold text-osu underline-offset-2 hover:underline"
-              onClick={() => {
-                setMode(mode === 'signup' ? 'signin' : 'signup')
-                setNameError('')
-                setEmailError('')
-                setPasswordError('')
-                setFormError('')
-              }}
+              onClick={switchMode}
             >
               {mode === 'signup' ? 'Sign in' : 'Create account'}
             </button>

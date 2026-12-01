@@ -4,6 +4,8 @@ import type { User } from './types'
 import { AuthContext } from './useAuth'
 import { authClient } from './authClient'
 
+// Better Auth errors can have different shapes, so keep the UI-facing
+// message extraction in one place and use a safe fallback when needed.
 function getErrorMessage(error: unknown, fallback: string): string {
   if (
     typeof error === 'object' &&
@@ -17,6 +19,8 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
+// Convert Better Auth's identity into BeaverLink's application-level user.
+// The role stays null until the profile/dashboard model assigns one.
 function toUser(
   sessionUser:
     | {
@@ -38,6 +42,8 @@ function toUser(
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  // useSession restores the cookie-backed session when the app loads or
+  // refetches after a login, signup, or logout.
   const {
     data: session,
     isPending,
@@ -51,6 +57,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [session?.user],
   )
 
+  // Include both session restoration and an active auth request so buttons
+  // remain disabled throughout the complete operation.
   const isLoading = isPending || isSubmitting
 
   const login = useCallback(
@@ -58,6 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsSubmitting(true)
 
       try {
+        // Trimming belongs here at the auth boundary so every caller sends
+        // the same normalized email to Better Auth.
         const { error } = await authClient.signIn.email({
           email: email.trim(),
           password,
@@ -69,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           )
         }
 
+        // Refresh the session before the caller navigates to protected UI.
         await refetch()
       } finally {
         setIsSubmitting(false)
@@ -94,6 +105,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           )
         }
 
+        // Signup may create a session immediately, so read it back just like
+        // login does instead of constructing a user locally.
         await refetch()
       } finally {
         setIsSubmitting(false)
@@ -114,6 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         )
       }
 
+      // Clearing the provider state comes from the server-backed session.
       await refetch()
     } finally {
       setIsSubmitting(false)

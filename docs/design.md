@@ -38,12 +38,56 @@ flowchart LR
 | Endpoint | Status | Contract |
 | --- | --- | --- |
 | `GET /health` | Built | Returns `200` with `{"status": "ok"}`. Tested by `backend/tests/test_health.py`. |
+| `POST /api/auth/request-password-reset` | Built | Better Auth endpoint returns the same success payload for known and unknown emails. `sendResetPassword` uses the configured SMTP adapter. |
+| `POST /api/auth/reset-password` | Built | Better Auth validates the one-use token and 12–128-character password, resets the credential, and revokes existing sessions. |
 
 Planned rule: all data goes through FastAPI; the frontend never queries the database directly.
 
+### FastAPI authentication contract
+
+The Better Auth JWT plugin provides the token that FastAPI should accept for
+protected API requests. The backend should:
+
+- Read the token from `Authorization: Bearer <token>`.
+- Verify its signature with the cached JWKS document at
+  `${BETTER_AUTH_URL}/api/auth/jwks`. Refresh the JWKS when a token references
+  an unknown `kid`.
+- Require `iss` (issuer) and `aud` (audience) to equal the configured
+  `BETTER_AUTH_URL`.
+- Treat `sub` as the Better Auth user ID. Do not treat the email or a
+  frontend-provided profile field as the identity.
+- Reject expired, malformed, incorrectly signed, or otherwise mismatched
+  tokens with `401 Unauthorized`.
+
+The frontend gets a token from the authenticated Better Auth session with
+`authClient.token()` (the `jwtClient()` plugin is configured in
+[`frontend/src/auth/authClient.ts`](../frontend/src/auth/authClient.ts)). It
+then sends that token to FastAPI on each protected request:
+
+```ts
+const { data, error } = await authClient.token()
+if (error || !data) throw new Error('Unable to authenticate API request')
+
+await fetch('/api/profile', {
+  headers: { Authorization: `Bearer ${data.token}` },
+})
+```
+
+The Better Auth session cookie is separate from this JWT. The browser uses the
+cookie with the auth service, while FastAPI verifies the bearer token locally
+from the public JWKS and does not need the auth database for every request.
+
 ## Data Model
 
-None yet. Planned tables: users, profiles, events, surveys, matches. If embeddings are adopted, they go in a separate `profile_embeddings` table so they can be dropped without touching anything else. Profiles and surveys are personal data (see `docs/requirements.md`, C-1).
+None yet. Planned tables: users, profiles, events, surveys, matches. The
+`profiles.profile_type` field is the source of truth for application roles
+(`student`, `alumnus`, or `guest`); Better Auth owns identity and credentials
+only. The frontend may show a null role while the profile is incomplete or
+before the profile has loaded, but it must not accept a client-supplied role as
+authoritative. If embeddings are adopted, they go in a separate
+`profile_embeddings` table so they can be dropped without touching anything
+else. Profiles and surveys are personal data (see
+[`docs/requirements.md`](requirements.md), C-1).
 
 ## Deployment
 
@@ -65,3 +109,19 @@ Database host and login library are decided: Supabase as hosted Postgres with Be
 - Can Vercel's free plan run the Node auth service next to FastAPI? Untested until the RFC's spike (by 2026-12-06).
 - Which OAuth providers can alumni use (Google, LinkedIn, OSU)?
 - Does the CI Postgres image need extra extensions once migrations exist?
+
+## Testing architecture
+
+Frontend authentication behavior is tested with Vitest and Testing Library.
+Browser auth calls are mocked at the Better Auth client boundary; protected
+routes, validation, and password recovery UI behavior run as React components.
+
+The auth service is tested over HTTP against a disposable plain PostgreSQL
+database. These tests apply the SQL migrations twice, exercise Better Auth
+signup/login/logout/session/reset endpoints, and inspect synthetic database
+rows. SMTP delivery is disabled in integration tests; reset tokens are read
+only from the temporary verification table to complete the real reset flow.
+
+GitHub Actions runs frontend, FastAPI, and auth checks in separate jobs. The
+auth job provisions `postgres:17-alpine`, waits for readiness, and supplies
+test-only environment variables with SSL disabled.
