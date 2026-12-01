@@ -14,6 +14,8 @@ const authMocks = vi.hoisted(() => ({
   resetPassword: vi.fn(),
 }))
 
+// Mock Better Auth at the client boundary so these tests exercise real route
+// and form behavior without needing the auth service or a database.
 vi.mock('./authClient', async () => {
   const React = await import('react')
 
@@ -77,6 +79,8 @@ const realUser = {
 }
 
 function renderApp(initialPath = '/login') {
+  // App includes the routes; AuthProvider supplies the session context used
+  // by both public and protected pages.
   return render(
     <MemoryRouter initialEntries={[initialPath]}>
       <AuthProvider>
@@ -90,6 +94,7 @@ async function submitAuth(
   email = realUser.email,
   password = 'secure-password',
 ) {
+  // Reuse the normal sign-in interaction across login-focused tests.
   const user = userEvent.setup()
   await user.type(screen.getByLabelText('Email'), email)
   await user.type(screen.getByLabelText('Password'), password)
@@ -98,6 +103,7 @@ async function submitAuth(
 
 describe('Better Auth integration', () => {
   beforeEach(() => {
+    // Each test starts with an unauthenticated, clean mock state.
     authMocks.getSession.mockReset()
     authMocks.signInEmail.mockReset()
     authMocks.signUpEmail.mockReset()

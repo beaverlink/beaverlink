@@ -7,10 +7,17 @@ import { Logo } from '../components/Logo'
 import { useAuth } from '../auth/useAuth'
 import osuCampus from '../assets/osu-campus.png'
 
+// Sign-up limits match the reset/signup rules described in
+// [docs/requirements.md](../../../docs/requirements.md).
+// Sign-in intentionally does not enforce these limits; existing accounts may
+// use shorter passwords created before the current signup rules.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MIN_PASSWORD_LENGTH = 12
 const MAX_PASSWORD_LENGTH = 128
 
+// The password fields in this page share the same show/hide control.
+// Input itself is implemented separately in
+// [../components/Input.tsx](../components/Input.tsx).
 function PasswordVisibilityButton({
   visible,
   onToggle,
@@ -34,9 +41,14 @@ function PasswordVisibilityButton({
 }
 
 export function LoginPage() {
+  // Login and signup calls, plus the shared loading state, live in
+  // [../auth/useAuth.ts](../auth/useAuth.ts). See
+  // [../auth/types.ts](../auth/types.ts) for the auth return types.
   const { login, signup, isLoading } = useAuth()
   const navigate = useNavigate()
 
+  // These fields stay local because they belong only to this form. The auth
+  // provider, not this page, owns the signed-in user and session.
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -50,6 +62,9 @@ export function LoginPage() {
   const [confirmPasswordError, setConfirmPasswordError] = useState('')
   const [formError, setFormError] = useState('')
 
+  // Check the fields that apply to the current mode before calling auth.
+  // Signup needs extra name and password checks; sign-in only needs email
+  // and a non-empty password.
   function validate(): boolean {
     let ok = true
     if (mode === 'signup' && !name.trim()) {
@@ -104,6 +119,9 @@ export function LoginPage() {
     return ok
   }
 
+  // Keep navigation and auth errors here so the form has one submit path.
+  // A successful sign-in or signup is sent to /home, which is protected in
+  // [../App.tsx](../App.tsx).
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setFormError('')
@@ -119,6 +137,21 @@ export function LoginPage() {
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Unable to sign in.')
     }
+  }
+
+  function switchMode() {
+    // Switching modes starts a clean form. Password fields are cleared so a
+    // password typed for one mode never carries over to the other.
+    setMode(mode === 'signup' ? 'signin' : 'signup')
+    setPassword('')
+    setConfirmPassword('')
+    setShowPassword(false)
+    setShowConfirmPassword(false)
+    setNameError('')
+    setEmailError('')
+    setPasswordError('')
+    setConfirmPasswordError('')
+    setFormError('')
   }
 
   return (
@@ -169,7 +202,11 @@ export function LoginPage() {
             </p>
           </header>
 
-          <form onSubmit={handleSubmit} noValidate className="mt-7 flex flex-col gap-4">
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            className="mt-7 flex flex-col gap-4"
+          >
             {mode === 'signup' && (
               <Input
                 label="Name"
@@ -266,13 +303,17 @@ export function LoginPage() {
                   : 'Sign in'}
             </Button>
             {mode === 'signin' && (
-              <button
-                type="button"
-                className="text-right text-sm font-semibold text-osu underline-offset-2 hover:underline"
-                onClick={() => navigate('/forgot-password')}
-              >
-                Forgot password?
-              </button>
+              <>
+                {/* The route and reset flow are defined in
+                    ../App.tsx and ../pages/ForgotPasswordPage.tsx. */}
+                <button
+                  type="button"
+                  className="text-right text-sm font-semibold text-osu underline-offset-2 hover:underline"
+                  onClick={() => navigate('/forgot-password')}
+                >
+                  Forgot password?
+                </button>
+              </>
             )}
           </form>
 
@@ -281,18 +322,7 @@ export function LoginPage() {
             <button
               type="button"
               className="font-semibold text-osu underline-offset-2 hover:underline"
-              onClick={() => {
-                setMode(mode === 'signup' ? 'signin' : 'signup')
-                setPassword('')
-                setConfirmPassword('')
-                setShowPassword(false)
-                setShowConfirmPassword(false)
-                setNameError('')
-                setEmailError('')
-                setPasswordError('')
-                setConfirmPasswordError('')
-                setFormError('')
-              }}
+              onClick={switchMode}
             >
               {mode === 'signup' ? 'Sign in' : 'Create account'}
             </button>

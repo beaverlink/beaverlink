@@ -2,8 +2,8 @@ import type { ReactNode } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from './useAuth'
 
-// Guards routes that require a signed-in user. While the session is being
-// restored we render nothing to avoid flashing the login page on refresh.
+// Guards routes such as /home, which are registered in ../App.tsx. While the
+// session is being restored, show a status instead of flashing the login page.
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, isLoading } = useAuth()
 
@@ -20,6 +20,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   }
 
   if (!user) {
+    // An expired or missing cookie sends the visitor back through login.
     return <Navigate to="/login" replace />
   }
 

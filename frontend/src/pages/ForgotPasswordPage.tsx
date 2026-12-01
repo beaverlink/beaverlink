@@ -9,6 +9,8 @@ import { Logo } from '../components/Logo'
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function ForgotPasswordPage() {
+  // The page keeps only temporary form state. The auth service owns whether
+  // the address exists and sends the reset email.
   const [email, setEmail] = useState('')
   const [emailError, setEmailError] = useState('')
   const [formError, setFormError] = useState('')
@@ -16,6 +18,7 @@ export function ForgotPasswordPage() {
   const [submitted, setSubmitted] = useState(false)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    // Validate locally first, then ask Better Auth for a reset email.
     event.preventDefault()
     setEmailError('')
     setFormError('')
@@ -31,6 +34,8 @@ export function ForgotPasswordPage() {
 
     setIsLoading(true)
     try {
+      // Always use the generic success state so the page does not reveal
+      // whether an email belongs to an account.
       const { error } = await authClient.requestPasswordReset({
         email: email.trim(),
         redirectTo: `${window.location.origin}/reset-password`,
@@ -56,7 +61,8 @@ export function ForgotPasswordPage() {
             Forgot password?
           </h1>
           <p className="mt-1.5 text-sm text-stone-500">
-            Enter your email and we will send reset instructions if an account exists.
+            Enter your email and we will send reset instructions if an account
+            exists.
           </p>
         </header>
 
@@ -73,7 +79,11 @@ export function ForgotPasswordPage() {
             </Link>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} noValidate className="mt-7 flex flex-col gap-4">
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            className="mt-7 flex flex-col gap-4"
+          >
             <Input
               label="Email"
               type="email"

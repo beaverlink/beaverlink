@@ -94,7 +94,7 @@ This is the only risk register for BeaverLink. Risks are sorted with high-high f
 - **Likelihood:** Medium for new deployments, low once deployment configuration is reviewed.
 - **Impact:** High, because users cannot recover accounts.
 - **Owner:** Benjamin Smithynunta
-- **Response:** use Mailpit for local testing; configure SMTP variables only through environment configuration in deployed environments. The auth service reports missing configuration locally without logging tokens or links.
+- **Response:** use Mailpit for local testing; configure SMTP variables only through environment configuration in deployed environments. The auth service reports missing configuration locally and rejects production reset requests without logging tokens or links.
 - **Trigger:** a valid reset request completes without an email in a mail-testing inbox or production mail-provider dashboard.
 
 ## External Prerequisites

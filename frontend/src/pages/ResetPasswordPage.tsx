@@ -10,6 +10,8 @@ const MIN_PASSWORD_LENGTH = 12
 const MAX_PASSWORD_LENGTH = 128
 
 export function ResetPasswordPage() {
+  // Better Auth places the one-use reset token in the URL. This page never
+  // creates or stores the token itself; it only passes it back to the service.
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const token = searchParams.get('token')
@@ -22,6 +24,7 @@ export function ResetPasswordPage() {
   const [isLoading, setIsLoading] = useState(false)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    // Validate the new credential before making the reset request.
     event.preventDefault()
     setPasswordError('')
     setConfirmPasswordError('')
@@ -54,6 +57,8 @@ export function ResetPasswordPage() {
 
     setIsLoading(true)
     try {
+      // The auth service validates expiry and one-time use. On success it
+      // revokes existing sessions and sends the user back to sign-in.
       const { error } = await authClient.resetPassword({
         newPassword: password,
         token,
@@ -87,7 +92,10 @@ export function ResetPasswordPage() {
 
         {!token ? (
           <div className="mt-7">
-            <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-inset ring-red-600/15">
+            <p
+              role="alert"
+              className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-inset ring-red-600/15"
+            >
               This password reset link is invalid or has expired.
             </p>
             <Link
@@ -98,7 +106,11 @@ export function ResetPasswordPage() {
             </Link>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} noValidate className="mt-7 flex flex-col gap-4">
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            className="mt-7 flex flex-col gap-4"
+          >
             <Input
               label="New password"
               type="password"
@@ -120,7 +132,10 @@ export function ResetPasswordPage() {
               error={confirmPasswordError}
             />
             {formError && (
-              <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700 ring-1 ring-inset ring-red-600/15">
+              <p
+                role="alert"
+                className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700 ring-1 ring-inset ring-red-600/15"
+              >
                 {formError}
               </p>
             )}

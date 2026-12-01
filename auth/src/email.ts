@@ -20,6 +20,10 @@ export async function sendPasswordResetEmail({
   token,
 }: PasswordResetEmail): Promise<void> {
   if (!smtpIsConfigured()) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('SMTP is required for password reset email delivery')
+    }
+
     // Deliberately do not log or expose reset tokens/links.
     console.warn(
       'Password reset email not sent: SMTP is not configured',
