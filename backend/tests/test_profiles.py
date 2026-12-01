@@ -68,6 +68,15 @@ class TestProfiles:
         assert res.json()["graduation_year"] is None
         assert res.json()["industry"] == ""
 
+    def test_ignores_an_invalid_field_from_the_other_profile_type(
+        self, client, sign_in
+    ):
+        sign_in("user-1")
+        future = date.today().year + 1
+        res = client.put("/profiles/me", json={**STUDENT, "graduation_year": future})
+        assert res.status_code == 200
+        assert res.json()["graduation_year"] is None
+
     def test_trims_spaces(self, client, sign_in):
         sign_in("user-1")
         res = client.put(
@@ -75,20 +84,35 @@ class TestProfiles:
         )
         assert res.json()["major"] == "Computer Science"
 
+    def test_reports_every_missing_field_by_name(self, client, sign_in):
+        sign_in("user-1")
+        res = client.put(
+            "/profiles/me", json={"profile_type": "student", "goals": ["Find a mentor"]}
+        )
+        assert res.status_code == 422
+        fields = [error["loc"] for error in res.json()["detail"]]
+        assert fields == [["body", "student_year"], ["body", "major"]]
+
     @pytest.mark.parametrize(
         "profile",
         [
-            {**STUDENT, "student_year": None},
-            {**STUDENT, "major": "   "},
-            {**ALUMNUS, "graduation_year": None},
-            {**ALUMNUS, "industry": ""},
-            {**STUDENT, "goals": []},
-            {**STUDENT, "goals": ["  "]},
-            {**STUDENT, "profile_type": "both"},
-            {**STUDENT, "student_year": "Senior"},
-            {**ALUMNUS, "graduation_year": 1899},
-            {**ALUMNUS, "graduation_year": date.today().year + 1},
-            {**STUDENT, "goal_details": "x" * 1001},
+            pytest.param({**STUDENT, "student_year": None}, id="student_no_year"),
+            pytest.param({**STUDENT, "major": "   "}, id="student_blank_major"),
+            pytest.param({**ALUMNUS, "graduation_year": None}, id="alum_no_year"),
+            pytest.param({**ALUMNUS, "industry": ""}, id="alum_no_industry"),
+            pytest.param({**STUDENT, "goals": []}, id="no_goals"),
+            pytest.param({**STUDENT, "goals": ["  "]}, id="blank_goal"),
+            pytest.param({**STUDENT, "profile_type": "both"}, id="unknown_type"),
+            pytest.param({**STUDENT, "student_year": "Senior"}, id="unknown_year"),
+            pytest.param({**ALUMNUS, "graduation_year": 1899}, id="year_too_old"),
+            pytest.param(
+                {**ALUMNUS, "graduation_year": date.today().year + 1},
+                id="year_in_future",
+            ),
+            pytest.param(
+                {**STUDENT, "goal_details": "x" * 1001}, id="details_too_long"
+            ),
+            pytest.param({**STUDENT, "major": "Comp\u0000Sci"}, id="null_character"),
         ],
     )
     def test_rejects_invalid_profiles(self, client, sign_in, profile):

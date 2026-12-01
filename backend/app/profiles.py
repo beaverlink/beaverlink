@@ -3,16 +3,19 @@ from typing import Annotated, Literal
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import (
-    BaseModel,
-    Field,
-    StringConstraints,
-    field_validator,
-    model_validator,
-)
+from fastapi.exceptions import RequestValidationError
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from app.auth import get_current_user_id
 from app.db import get_connection
+
+
+def reject_null_characters(text: str) -> str:
+    # Postgres can't store NUL, so reject it here as a 422 instead of failing on save.
+    if "\x00" in text:
+        raise ValueError("must not contain null characters")
+    return text
+
 
 StudentYear = Literal[
     "First year",
@@ -22,11 +25,21 @@ StudentYear = Literal[
     "Fifth year or later",
     "Graduate student",
 ]
-ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
-Goal = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+ShortText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=100),
+    AfterValidator(reject_null_characters),
 ]
-LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+Goal = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+    AfterValidator(reject_null_characters),
+]
+LongText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=1000),
+    AfterValidator(reject_null_characters),
+]
 
 
 class ProfileIn(BaseModel):
@@ -39,31 +52,43 @@ class ProfileIn(BaseModel):
     goals: list[Goal] = Field(min_length=1, max_length=10)
     goal_details: LongText = ""
 
-    @field_validator("graduation_year")
-    @classmethod
-    def check_graduation_year(cls, year: int | None) -> int | None:
-        if year is not None and not 1900 <= year <= date.today().year:
-            raise ValueError("must be a four-digit year that is not in the future")
-        return year
 
-    @model_validator(mode="after")
-    def check_fields_for_type(self) -> "ProfileIn":
-        # Fields for the other profile type are cleared, not stored.
-        if self.profile_type == "student":
-            if self.student_year is None:
-                raise ValueError("student_year is required for students")
-            if not self.major:
-                raise ValueError("major is required for students")
-            self.graduation_year = None
-            self.industry = ""
-            self.job_title = ""
-        else:
-            if self.graduation_year is None:
-                raise ValueError("graduation_year is required for alumni")
-            if not self.industry:
-                raise ValueError("industry is required for alumni")
-            self.student_year = None
-        return self
+def check_fields_for_type(profile: ProfileIn) -> ProfileIn:
+    """Checks the fields each profile type needs, then clears the other type's fields.
+
+    Reports every problem at once, each under its own field, so the form can mark them.
+    """
+    errors = []
+
+    def add_error(field: str, message: str) -> None:
+        errors.append(
+            {
+                "type": "value_error",
+                "loc": ("body", field),
+                "msg": message,
+                "input": getattr(profile, field),
+            }
+        )
+
+    if profile.profile_type == "student":
+        if profile.student_year is None:
+            add_error("student_year", "Required for students")
+        if not profile.major:
+            add_error("major", "Required for students")
+        cleared = {"graduation_year": None, "industry": "", "job_title": ""}
+    else:
+        year = profile.graduation_year
+        if year is None:
+            add_error("graduation_year", "Required for alumni")
+        elif not 1900 <= year <= date.today().year:
+            add_error("graduation_year", "Must be a four-digit year, not in the future")
+        if not profile.industry:
+            add_error("industry", "Required for alumni")
+        cleared = {"student_year": None}
+
+    if errors:
+        raise RequestValidationError(errors)
+    return profile.model_copy(update=cleared)
 
 
 class ProfileOut(BaseModel):
@@ -104,6 +129,7 @@ def read_my_profile(user_id: UserId, conn: Connection):
 
 @router.put("/me", response_model=ProfileOut)
 def save_my_profile(profile: ProfileIn, user_id: UserId, conn: Connection):
+    profile = check_fields_for_type(profile)
     row = conn.execute(
         """
         insert into profiles (user_id, profile_type, student_year, graduation_year,

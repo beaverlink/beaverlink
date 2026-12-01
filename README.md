@@ -49,7 +49,17 @@ export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
 python -m app.migrate up
 ```
 
-`python -m app.migrate down` rolls back the latest migration. Without `DATABASE_URL`, `pytest` skips the database tests, but CI always runs them.
+`python -m app.migrate down` rolls back the latest migration.
+
+The database tests use a separate database, because they empty and rebuild its tables. Create one and point `TEST_DATABASE_URL` at it:
+
+```bash
+psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -c "create database beaverlink_test"
+export TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/beaverlink_test
+pytest
+```
+
+Without `TEST_DATABASE_URL`, `pytest` skips the database tests, but CI always runs them.
 
 ## Frontend
 

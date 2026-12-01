@@ -12,3 +12,7 @@ create table profiles (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
+
+-- No policies, so Supabase's Data API can't read or write profiles. FastAPI connects
+-- as the table owner, which row-level security doesn't apply to.
+alter table profiles enable row level security;

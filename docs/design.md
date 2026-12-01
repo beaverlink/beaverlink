@@ -18,7 +18,7 @@ flowchart LR
   A[Alum] --> BL
   ST[Alumni Association<br/>event staff] --> BL
   BL -.later.-> GW[OSU Connections<br/>Graduway API]
-  BL -.sign-in.-> ID[Sign-in provider<br/>undecided]
+  BL -.sign-in.-> ID[Better Auth<br/>email and password]
 ```
 
 ## Containers
@@ -46,7 +46,7 @@ flowchart LR
 
 Planned rule: all data goes through FastAPI; the frontend never queries the database directly.
 
-Every endpoint except `/health` requires a JWT from Better Auth's JWT plugin in `Authorization: Bearer <token>`, not the session cookie. FastAPI checks it against Better Auth's public keys. A missing or invalid token gets `401`. Users can only read or edit their own profile, because no profile endpoint takes another user's ID.
+Every endpoint except `/health` requires a JWT from Better Auth's JWT plugin in `Authorization: Bearer <token>`, not the session cookie. FastAPI checks it against Better Auth's public keys. A missing or invalid token gets `401`, except that a body that isn't valid JSON gets `422` first. Users can only read or edit their own profile, because no profile endpoint takes another user's ID.
 
 **Profile.** JSON fields use snake_case. A student's `PUT` body:
 
@@ -94,7 +94,7 @@ Responses return the same fields plus `updated_at`, which the server sets.
 
 ## Data Model
 
-**Built:** `profiles`, one row per user, keyed by the Better Auth user ID. Its columns match the profile fields above, and it has no foreign key to Better Auth's `user` table because that table lives in the auth service's schema. Schema changes are SQL files in `backend/migrations/`, each with a down step, applied with `python -m app.migrate up` and rolled back with `python -m app.migrate down`. Backend tests apply them to CI's Postgres and test the rollback.
+**Built:** `profiles`, one row per user, keyed by the Better Auth user ID. Its columns match the profile fields above, and it has no foreign key to Better Auth's `user` table because that table lives in the auth service's schema. Row-level security is on with no policies, so Supabase's Data API can't read or write it; FastAPI connects as the table owner, which the rule doesn't apply to. Schema changes are SQL files in `backend/migrations/`, each with a down step, applied with `python -m app.migrate up` and rolled back with `python -m app.migrate down`. Backend tests apply them to a separate test database (`TEST_DATABASE_URL`) and roll every migration back and forward again.
 
 **Planned tables:** events, event roles (attendee or organizer, per event), surveys, matches. If embeddings are adopted, they go in a separate `profile_embeddings` table so they can be dropped without touching anything else. Profiles and surveys are personal data (see `docs/requirements.md`, C-1).
 
