@@ -109,5 +109,5 @@ This is the only risk register for BeaverLink. Risks are sorted with high-high f
 
 ## Staging and Rollback Plan
 
-- **Staging (where changes are tried before users see them):** every PR runs CI and is tested locally. Once the host is picked, the host gets two environments: `dev` deploys to staging, and `main` deploys to production after it is checked on staging. Owner: Benjamin Smithynunta. Unblocked 2026-11-26 (R1). Lands by 2026-12-04 (fall week 10).
+- **Staging (where changes are tried before users see them):** every PR runs CI and is tested locally. Vercel (#10) gets two environments: `dev` deploys to staging, and `main` deploys to production after it is checked on staging. Owner: Benjamin Smithynunta. Unblocked 2026-11-26 (R1). Lands by 2026-12-04 (fall week 10).
 - **Rollback (how a bad change is undone):** use the host's rollback to the previous production deployment (both Vercel and Cloudflare offer one), then revert the merge on `main` with a PR so the code matches. Schema changes ship as migrations with a tested down step. Owner: Benjamin Smithynunta. Unblocked 2026-11-26 (R1). Lands by 2026-12-04 (fall week 10).
