@@ -40,6 +40,11 @@ flowchart LR
 | `GET /health` | Built | Returns `200` with `{"status": "ok"}`. Tested by `backend/tests/test_health.py`. |
 | `POST /api/auth/request-password-reset` | Built | Better Auth endpoint returns the same success payload for known and unknown emails. `sendResetPassword` uses the configured SMTP adapter. |
 | `POST /api/auth/reset-password` | Built | Better Auth validates the one-use token and 12–128-character password, resets the credential, and revokes existing sessions. |
+| `GET /profiles/me` | Planned | Returns `200` with the signed-in user's profile, or `404` if they have not created one yet. |
+| `PUT /profiles/me` | Planned | Creates or replaces the signed-in user's profile. Returns `200` with the saved profile, or `422` with the invalid fields. |
+| `PUT /events/{event_id}/survey` | Planned | Saves the signed-in user's survey answers for one event. Answers can be edited until the event starts (FR-3). Fields are not decided yet. |
+| `GET /events/{event_id}/matches` | Planned | Returns the signed-in user's ranked matches for one event, highest score first (see the match shape below). |
+| `POST /events/{event_id}/check-in` | Planned | Marks the signed-in user as arrived, so live matching can skip no-shows. |
 
 Planned rule: all data goes through FastAPI; the frontend never queries the database directly.
 
@@ -68,7 +73,7 @@ then sends that token to FastAPI on each protected request:
 const { data, error } = await authClient.token()
 if (error || !data) throw new Error('Unable to authenticate API request')
 
-await fetch('/api/profile', {
+await fetch('/profiles/me', {
   headers: { Authorization: `Bearer ${data.token}` },
 })
 ```
@@ -76,18 +81,63 @@ await fetch('/api/profile', {
 The Better Auth session cookie is separate from this JWT. The browser uses the
 cookie with the auth service, while FastAPI verifies the bearer token locally
 from the public JWKS and does not need the auth database for every request.
+Users can only read or edit their own profile, because no profile endpoint
+takes another user's ID.
+
+**Profile.** JSON fields use snake_case. A student's `PUT` body:
+
+```json
+{
+  "profile_type": "student",
+  "student_year": "Third year",
+  "graduation_year": null,
+  "major": "Computer Science",
+  "industry": "",
+  "job_title": "",
+  "goals": ["Find a mentor"],
+  "goal_details": "Interested in healthcare software."
+}
+```
+
+Responses return the same fields plus `updated_at`, which the server sets.
+
+- `profile_type` is `student` or `alumnus`. `guest` is planned (see Data Model) once its fields are agreed. Someone who is both (an OSU grad now in an OSU grad program) picks how they want to be matched and can change it later. Event roles and admin rights are not part of the profile; they get their own table when events are built.
+- Students need `student_year` and `major`. Alumni need `graduation_year` (four digits, not in the future) and `industry`.
+- `goals` needs at least one entry. `job_title` and `goal_details` are optional.
+- When a user picks "Other" for industry, `industry` holds the text they typed.
+
+**Match.** Per FR-5, the factor scores add up to the match score, and the weights add up to 100. Each match includes a short summary of the other person so the list can show who they are. Which fields that summary may show is decided in #39.
+
+```json
+{
+  "person": {
+    "name": "Jordan Lee",
+    "profile_type": "alumnus",
+    "major": "Computer Science",
+    "industry": "Healthcare",
+    "job_title": "Software Engineer"
+  },
+  "score": 82,
+  "factors": [
+    { "key": "shared-interests", "label": "Shared interests", "weight": 35, "score": 30, "explanation": "You both listed machine learning and healthcare." },
+    { "key": "career-goals", "label": "Career direction", "weight": 25, "score": 20, "explanation": "They work in the industry you want to explore." },
+    { "key": "major-industry", "label": "Major ↔ industry", "weight": 20, "score": 16, "explanation": "Computer Science graduates often work in their industry." },
+    { "key": "complementary-goals", "label": "Complementary goals", "weight": 20, "score": 16, "explanation": "You want a mentor and they mentor students." }
+  ]
+}
+```
 
 ## Data Model
 
-None yet. Planned tables: users, profiles, events, surveys, matches. The
-`profiles.profile_type` field is the source of truth for application roles
-(`student`, `alumnus`, or `guest`); Better Auth owns identity and credentials
-only. The frontend may show a null role while the profile is incomplete or
-before the profile has loaded, but it must not accept a client-supplied role as
-authoritative. If embeddings are adopted, they go in a separate
-`profile_embeddings` table so they can be dropped without touching anything
-else. Profiles and surveys are personal data (see
-[`docs/requirements.md`](requirements.md), C-1).
+None yet. Planned tables: users, profiles, events, event roles (attendee or
+organizer, per event), surveys, matches. The `profiles.profile_type` field is
+the source of truth for application roles (`student`, `alumnus`, or `guest`);
+Better Auth owns identity and credentials only. The frontend may show a null
+role while the profile is incomplete or before the profile has loaded, but it
+must not accept a client-supplied role as authoritative. If embeddings are
+adopted, they go in a separate `profile_embeddings` table so they can be
+dropped without touching anything else. Profiles and surveys are personal data
+(see [`docs/requirements.md`](requirements.md), C-1).
 
 ## Deployment
 
