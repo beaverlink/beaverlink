@@ -13,7 +13,7 @@ This is the only risk register for BeaverLink. Risks are sorted with high-high f
 - **Likelihood:** High, because the trigger fired and the email now needs OSU Foundation security approval, with Thanksgiving week before the week 10 deadline.
 - **Impact:** High, because deployment is the fall milestone.
 - **Owner:** Benjamin Smithynunta
-- **Response:** asked the partner on 2026-11-06 and picked the host (#10). The partner sent the request to the OSU Foundation, whose Systems team is reviewing it. Followed up with the Foundation on 2026-11-19, asking for the email by 2026-11-30. Code work continues on personal Supabase projects or Docker Postgres. On 2026-12-02 `main` was deployed to the team's BeaverLink Vercel account so the week 10 milestone does not wait; the projects transfer to a partner-owned account if the email arrives for a different one.
+- **Response:** asked the partner on 2026-11-06 and picked the host (#10). The partner sent the request to the OSU Foundation, whose Systems team is reviewing it. Followed up with the Foundation on 2026-11-19, asking for the email by 2026-11-30. Code work continues on personal Supabase projects or Docker Postgres.
 - **Trigger:** no email by 2026-11-08.
 - **Status:** triggered on 2026-11-08. Tracked in #9, and blocks #12 and #13.
 
@@ -109,5 +109,5 @@ This is the only risk register for BeaverLink. Risks are sorted with high-high f
 
 ## Staging and Rollback Plan
 
-- **Staging (where changes are tried before users see them):** every PR runs CI and is tested locally. Vercel gets two environments: `dev` deploys to staging (preview deployments), and `main` deploys to production after it is checked on staging. Production from `main` is live; `dev` previews start once the Vercel GitHub app is installed on the `beaverlink` org. Owner: Benjamin Smithynunta. Lands by 2026-12-04 (fall week 10).
-- **Rollback (how a bad change is undone):** use the host's rollback to the previous production deployment (both Vercel and Cloudflare offer one), then revert the merge on `main` with a PR so the code matches. Schema changes ship as migrations with a tested down step. Vercel rollback is available now that production is deployed. Owner: Benjamin Smithynunta. Lands by 2026-12-04 (fall week 10).
+- **Staging (where changes are tried before users see them):** every PR runs CI and is tested locally. Once the host is picked, the host gets two environments: `dev` deploys to staging, and `main` deploys to production after it is checked on staging. Owner: Benjamin Smithynunta. Blocked by R1. Lands by 2026-12-04 (fall week 10).
+- **Rollback (how a bad change is undone):** use the host's rollback to the previous production deployment (both Vercel and Cloudflare offer one), then revert the merge on `main` with a PR so the code matches. Schema changes ship as migrations with a tested down step. Owner: Benjamin Smithynunta. Blocked by R1. Lands by 2026-12-04 (fall week 10).
