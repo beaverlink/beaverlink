@@ -256,23 +256,36 @@ test('rejects invalid, expired, and reused reset tokens', async () => {
   assert.equal(expired.ok, false)
 })
 
-test('successfully resets a password once and revokes sessions', async () => {
+test('reset revokes outstanding links and sessions for only this account', async () => {
   const cookie = signupCookie
   assert.ok(cookie)
 
-  await post('/api/auth/request-password-reset', {
-    email: userEmail,
-    redirectTo: 'http://127.0.0.1:5173/reset-password',
-  })
+  async function requestToken(email: string) {
+    const response = await post('/api/auth/request-password-reset', {
+      email,
+      redirectTo: 'http://127.0.0.1:5173/reset-password',
+    })
+    assert.equal(response.status, 200)
+    const result = await pool.query<{ identifier: string }>(
+      `select v.identifier from better_auth.verification v
+       join better_auth."user" u on u.id = v.value
+       where u.email = $1 and v.identifier like 'reset-password:%'
+       order by v."createdAt" desc limit 1`,
+      [email],
+    )
+    assert.equal(result.rows.length, 1)
+    return result.rows[0].identifier.slice('reset-password:'.length)
+  }
 
-  const verification = await pool.query<{ identifier: string }>(`
-    select "identifier"
-    from better_auth.verification
-    where "identifier" like 'reset-password:%'
-    order by "createdAt" desc
-    limit 1
-  `)
-  const token = verification.rows[0].identifier.slice('reset-password:'.length)
+  const otherEmail = 'other-reset@example.com'
+  const signup = await post('/api/auth/sign-up/email', {
+    name: 'Other Test User', email: otherEmail, password: originalPassword,
+  })
+  assert.ok(signup.ok)
+  const otherToken = await requestToken(otherEmail)
+  const olderToken = await requestToken(userEmail)
+  const token = await requestToken(userEmail)
+  assert.ok(token !== olderToken)
 
   const reset = await post('/api/auth/reset-password', {
     token,
@@ -282,11 +295,23 @@ test('successfully resets a password once and revokes sessions', async () => {
     assert.fail(`password reset failed: status=${reset.status}, body=${await reset.text()}`)
   }
 
+  const older = await post('/api/auth/reset-password', {
+    token: olderToken,
+    newPassword: originalPassword,
+  })
+  assert.equal(older.status, 400)
+
+  const other = await post('/api/auth/reset-password', {
+    token: otherToken,
+    newPassword,
+  })
+  assert.equal(other.status, 200)
+
   const reused = await post('/api/auth/reset-password', {
     token,
     newPassword,
   })
-  assert.equal(reused.ok, false)
+  assert.equal(reused.status, 400)
 
   const oldLogin = await post('/api/auth/sign-in/email', {
     email: userEmail,

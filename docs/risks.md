@@ -89,6 +89,8 @@ This is the only risk register for BeaverLink. Risks are sorted with high-high f
 
 ### R9. Password reset email delivery is not configured
 
+Recovery also depends on Better Auth’s verification row format. Run the two-account reset test on upgrades. Cleanup runs after the password changes. A database failure can leave links active despite an error response, and simultaneous resets are not serialized.
+
 - **Statement:** if SMTP is missing or misconfigured, password reset requests cannot deliver reset links, despite otherwise valid account recovery requests.
 - **Category:** Technical
 - **Likelihood:** Medium for new deployments, low once deployment configuration is reviewed.

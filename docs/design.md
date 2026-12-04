@@ -39,7 +39,7 @@ flowchart LR
 | --- | --- | --- |
 | `GET /health` | Built | Returns `200` with `{"status": "ok"}`. Tested by `backend/tests/test_health.py`. |
 | `POST /api/auth/request-password-reset` | Built | Better Auth endpoint returns the same success payload for known and unknown emails. `sendResetPassword` uses the configured SMTP adapter. |
-| `POST /api/auth/reset-password` | Built | Better Auth validates the one-use token and 12–128-character password, resets the credential, and revokes existing sessions. |
+| `POST /api/auth/reset-password` | Built | The post-reset hook deletes remaining `reset-password:` verification rows whose value matches the account ID. Requesting another email does not trigger cleanup. Better Auth validates the one-use token and 12–128-character password, resets the credential, and revokes existing sessions. |
 | `GET /profiles/me` | Planned | Returns `200` with the signed-in user's profile, or `404` if they have not created one yet. |
 | `PUT /profiles/me` | Planned | Creates or replaces the signed-in user's profile. Returns `200` with the saved profile, or `422` with the invalid fields. |
 | `PUT /events/{event_id}/survey` | Planned | Saves the signed-in user's survey answers for one event. Answers can be edited until the event starts (FR-3). Fields are not decided yet. |

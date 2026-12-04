@@ -23,6 +23,14 @@ export const auth = betterAuth({
     maxPasswordLength: 128,
     resetPasswordTokenExpiresIn: 60 * 60,
     revokeSessionsOnPasswordReset: true,
+    onPasswordReset: async ({ user }) => {
+      // Better Auth stores the account ID in value for reset-password tokens.
+      await pool.query(
+        `delete from better_auth.verification
+         where "value" = $1 and "identifier" like 'reset-password:%'`,
+        [user.id],
+      )
+    },
     sendResetPassword: async ({ user, token }) => {
       await sendPasswordResetEmail({
         email: user.email,
