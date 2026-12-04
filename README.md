@@ -34,10 +34,11 @@ Then open http://127.0.0.1:8000/health. It should show `{"status":"ok"}`.
 
 ## Frontend authentication
 
-Copy [frontend/.env.example](frontend/.env.example) to `frontend/.env.local` and keep the default local auth URL:
+Copy [frontend/.env.example](frontend/.env.example) to `frontend/.env.local` and keep the default local auth and API URLs:
 
 ```dotenv
 VITE_BETTER_AUTH_URL=http://localhost:3000
+VITE_API_URL=http://localhost:8000
 ```
 
 In separate terminals, start the auth service and frontend:
@@ -93,10 +94,11 @@ Point the backend at it and create the tables, from `backend/` with the virtual 
 ```bash
 export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
 export BETTER_AUTH_URL=http://localhost:3000
+export FRONTEND_URL=http://localhost:5173
 python -m app.migrate up
 ```
 
-`BETTER_AUTH_URL` must match the auth service's `BETTER_AUTH_URL`: FastAPI fetches its signing keys from `/api/auth/jwks` and requires tokens issued for that URL.
+`BETTER_AUTH_URL` must match the auth service's `BETTER_AUTH_URL`: FastAPI fetches its signing keys from `/api/auth/jwks` and requires tokens issued for that URL. `FRONTEND_URL` is the only origin allowed to call the API from a browser.
 
 `python -m app.migrate down` rolls back the latest migration.
 

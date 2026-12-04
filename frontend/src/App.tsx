@@ -31,7 +31,14 @@ function App() {
           </ProtectedRoute>
         }
       />
-      <Route path="/profile" element={<ProfilePage />} />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <ProfilePage />
+          </ProtectedRoute>
+        }
+      />
       {/* Unknown routes fall back to the root redirect. */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

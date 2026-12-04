@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { AppShell, Skeleton } from '../components/shared'
 
@@ -41,6 +42,12 @@ export function HomePage() {
             You are signed in, but your student, alumnus, or organizer profile
             is not available yet.
           </p>
+          <Link
+            to="/profile"
+            className="mt-6 rounded-xl bg-osu px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-osu-dark"
+          >
+            Edit your profile
+          </Link>
         </div>
       </AppShell>
     )

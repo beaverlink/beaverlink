@@ -1,7 +1,30 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ProfilePage from './ProfilePage.tsx'
+import { getMyProfile, saveMyProfile, type ApiProfile } from '../api/profileApi.ts'
+
+vi.mock('../api/profileApi.ts', () => ({
+  getMyProfile: vi.fn(),
+  saveMyProfile: vi.fn(),
+}))
+
+const savedAlum: ApiProfile = {
+  profile_type: 'alumnus',
+  student_year: null,
+  graduation_year: 2015,
+  major: '',
+  industry: 'Aviation',
+  job_title: 'Pilot',
+  goals: ['Mentor students'],
+  goal_details: '',
+}
+
+// Waits for the saved profile to load before the form appears.
+async function renderPage() {
+  render(<ProfilePage />)
+  await screen.findByLabelText('I am a')
+}
 
 function fillIn(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
@@ -32,8 +55,15 @@ function fillAlum() {
 describe('ProfilePage', () => {
   afterEach(cleanup)
 
-  it('asks for a role before showing other fields', () => {
-    render(<ProfilePage />)
+  beforeEach(() => {
+    vi.mocked(getMyProfile).mockReset().mockResolvedValue(null)
+    vi.mocked(saveMyProfile)
+      .mockReset()
+      .mockImplementation(async (profile) => profile)
+  })
+
+  it('asks for a role before showing other fields', async () => {
+    await renderPage()
     expect(screen.queryByRole('group', { name: 'Goals' })).toBeNull()
 
     submit()
@@ -41,8 +71,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('shows student fields only for students', () => {
-    render(<ProfilePage />)
+  it('shows student fields only for students', async () => {
+    await renderPage()
     fillIn('I am a', 'student')
 
     expect(screen.getByLabelText('Year')).toBeTruthy()
@@ -50,8 +80,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByLabelText('Industry')).toBeNull()
   })
 
-  it('shows alum fields only for alumni', () => {
-    render(<ProfilePage />)
+  it('shows alum fields only for alumni', async () => {
+    await renderPage()
     fillIn('I am a', 'alum')
 
     expect(screen.getByLabelText('Graduation year')).toBeTruthy()
@@ -59,8 +89,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByLabelText('Year')).toBeNull()
   })
 
-  it('requires the student fields', () => {
-    render(<ProfilePage />)
+  it('requires the student fields', async () => {
+    await renderPage()
     fillIn('I am a', 'student')
     submit()
 
@@ -70,8 +100,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('requires the alum fields', () => {
-    render(<ProfilePage />)
+  it('requires the alum fields', async () => {
+    await renderPage()
     fillIn('I am a', 'alum')
     submit()
 
@@ -81,28 +111,28 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('accepts a complete student profile', () => {
-    render(<ProfilePage />)
+  it('accepts a complete student profile', async () => {
+    await renderPage()
     fillStudent()
     submit()
 
     expect(screen.queryAllByRole('alert')).toHaveLength(0)
-    expect(screen.getByRole('status')).toBeTruthy()
+    expect(await screen.findByText('Profile saved.')).toBeTruthy()
   })
 
-  it('accepts an alum profile without the optional fields', () => {
-    render(<ProfilePage />)
+  it('accepts an alum profile without the optional fields', async () => {
+    await renderPage()
     fillAlum()
     submit()
 
     expect(screen.queryAllByRole('alert')).toHaveLength(0)
-    expect(screen.getByRole('status')).toBeTruthy()
+    expect(await screen.findByText('Profile saved.')).toBeTruthy()
   })
 
   it.each(['abcd', '15', '1899', String(new Date().getFullYear() + 1)])(
     'rejects %s as a graduation year',
-    (year) => {
-      render(<ProfilePage />)
+    async (year) => {
+      await renderPage()
       fillAlum()
       fillIn('Graduation year', year)
       submit()
@@ -112,8 +142,8 @@ describe('ProfilePage', () => {
     },
   )
 
-  it('rejects required fields that only contain spaces', () => {
-    render(<ProfilePage />)
+  it('rejects required fields that only contain spaces', async () => {
+    await renderPage()
     fillStudent()
     fillIn('Major', '   ')
     submit()
@@ -122,8 +152,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('shows the industry text box only when Other is selected', () => {
-    render(<ProfilePage />)
+  it('shows the industry text box only when Other is selected', async () => {
+    await renderPage()
     fillIn('I am a', 'alum')
     expect(screen.queryByLabelText('Your industry')).toBeNull()
 
@@ -134,8 +164,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByLabelText('Your industry')).toBeNull()
   })
 
-  it('requires the industry text box when Other is selected', () => {
-    render(<ProfilePage />)
+  it('requires the industry text box when Other is selected', async () => {
+    await renderPage()
     fillAlum()
     fillIn('Industry', 'Other')
     submit()
@@ -149,37 +179,37 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('accepts Other once an industry is typed', () => {
-    render(<ProfilePage />)
+  it('accepts Other once an industry is typed', async () => {
+    await renderPage()
     fillAlum()
     fillIn('Industry', 'Other')
     fillIn('Your industry', 'Aviation')
     submit()
 
     expect(screen.queryAllByRole('alert')).toHaveLength(0)
-    expect(screen.getByRole('status')).toBeTruthy()
+    expect(await screen.findByText('Profile saved.')).toBeTruthy()
   })
 
-  it('ignores the industry text box after switching away from Other', () => {
-    render(<ProfilePage />)
+  it('ignores the industry text box after switching away from Other', async () => {
+    await renderPage()
     fillAlum()
     fillIn('Industry', 'Other')
     fillIn('Industry', 'Healthcare')
     submit()
 
     expect(screen.queryAllByRole('alert')).toHaveLength(0)
-    expect(screen.getByRole('status')).toBeTruthy()
+    expect(await screen.findByText('Profile saved.')).toBeTruthy()
   })
 
-  it('tells the user they can enter their own major', () => {
-    render(<ProfilePage />)
+  it('tells the user they can enter their own major', async () => {
+    await renderPage()
     fillIn('I am a', 'student')
 
     expect(screen.getByPlaceholderText('Start typing or enter your own')).toBeTruthy()
   })
 
-  it('filters major suggestions as the user types', () => {
-    render(<ProfilePage />)
+  it('filters major suggestions as the user types', async () => {
+    await renderPage()
     fillIn('I am a', 'student')
     fillIn('Major', 'comp')
 
@@ -187,8 +217,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('option', { name: 'Accountancy' })).toBeNull()
   })
 
-  it('fills in the major when a suggestion is clicked', () => {
-    render(<ProfilePage />)
+  it('fills in the major when a suggestion is clicked', async () => {
+    await renderPage()
     fillIn('I am a', 'student')
     fillIn('Major', 'comp')
     fireEvent.click(screen.getByRole('option', { name: 'Computer Science' }))
@@ -198,8 +228,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
-  it('picks a suggestion with the keyboard without submitting the form', () => {
-    render(<ProfilePage />)
+  it('picks a suggestion with the keyboard without submitting the form', async () => {
+    await renderPage()
     fillIn('I am a', 'student')
     fillIn('Major', 'computer science')
 
@@ -211,8 +241,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('closes the suggestions on Escape and when focus leaves', () => {
-    render(<ProfilePage />)
+  it('closes the suggestions on Escape and when focus leaves', async () => {
+    await renderPage()
     fillIn('I am a', 'student')
     const major = screen.getByLabelText('Major')
 
@@ -226,18 +256,18 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
-  it('accepts a major that is not in the suggestions', () => {
-    render(<ProfilePage />)
+  it('accepts a major that is not in the suggestions', async () => {
+    await renderPage()
     fillStudent()
     fillIn('Major', 'Retired Program Name')
     submit()
 
     expect(screen.queryAllByRole('alert')).toHaveLength(0)
-    expect(screen.getByRole('status')).toBeTruthy()
+    expect(await screen.findByText('Profile saved.')).toBeTruthy()
   })
 
-  it('shows goal options for the selected role', () => {
-    render(<ProfilePage />)
+  it('shows goal options for the selected role', async () => {
+    await renderPage()
     fillIn('I am a', 'student')
     expect(screen.getByLabelText('Find a mentor')).toBeTruthy()
     expect(screen.queryByLabelText('Recruit or hire')).toBeNull()
@@ -247,8 +277,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByLabelText('Find a mentor')).toBeNull()
   })
 
-  it('clears selected goals when the role changes', () => {
-    render(<ProfilePage />)
+  it('clears selected goals when the role changes', async () => {
+    await renderPage()
     fillIn('I am a', 'student')
     toggle('Grow my network')
 
@@ -257,8 +287,8 @@ describe('ProfilePage', () => {
     expect(shared.checked).toBe(false)
   })
 
-  it('requires a goal again after unchecking the only one', () => {
-    render(<ProfilePage />)
+  it('requires a goal again after unchecking the only one', async () => {
+    await renderPage()
     fillStudent()
     toggle('Find a mentor')
     submit()
@@ -267,8 +297,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('clears errors when the role changes', () => {
-    render(<ProfilePage />)
+  it('clears errors when the role changes', async () => {
+    await renderPage()
     fillIn('I am a', 'student')
     submit()
     expect(screen.queryAllByRole('alert')).not.toHaveLength(0)
@@ -277,11 +307,86 @@ describe('ProfilePage', () => {
     expect(screen.queryAllByRole('alert')).toHaveLength(0)
   })
 
-  it('clears the confirmation when a field changes after submitting', () => {
-    render(<ProfilePage />)
+  it('fills the form with the saved profile', async () => {
+    vi.mocked(getMyProfile).mockResolvedValue(savedAlum)
+    await renderPage()
+
+    expect(screen.getByLabelText('I am a')).toHaveValue('alum')
+    expect(screen.getByLabelText('Graduation year')).toHaveValue('2015')
+    // An industry outside the list comes back as Other plus the typed text.
+    expect(screen.getByLabelText('Industry')).toHaveValue('Other')
+    expect(screen.getByLabelText('Your industry')).toHaveValue('Aviation')
+    expect(screen.getByLabelText('Job title (optional)')).toHaveValue('Pilot')
+    expect(screen.getByLabelText('Mentor students')).toBeChecked()
+  })
+
+  it('sends a student profile in the API shape', async () => {
+    await renderPage()
     fillStudent()
     submit()
-    expect(screen.getByRole('status')).toBeTruthy()
+
+    await screen.findByText('Profile saved.')
+    expect(saveMyProfile).toHaveBeenCalledWith({
+      profile_type: 'student',
+      student_year: 'Third year',
+      graduation_year: null,
+      major: 'Computer Science',
+      industry: '',
+      job_title: '',
+      goals: ['Find a mentor'],
+      goal_details: '',
+    })
+  })
+
+  it('sends an alum profile with the typed industry and a numeric year', async () => {
+    await renderPage()
+    fillAlum()
+    fillIn('Industry', 'Other')
+    fillIn('Your industry', ' Aviation ')
+    submit()
+
+    await screen.findByText('Profile saved.')
+    expect(saveMyProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        profile_type: 'alumnus',
+        student_year: null,
+        graduation_year: 2015,
+        industry: 'Aviation',
+      }),
+    )
+  })
+
+  it('does not call the API when the form is invalid', async () => {
+    await renderPage()
+    fillIn('I am a', 'student')
+    submit()
+
+    expect(screen.getByText('Enter your major.')).toBeTruthy()
+    expect(saveMyProfile).not.toHaveBeenCalled()
+  })
+
+  it('shows an error when saving fails', async () => {
+    vi.mocked(saveMyProfile).mockRejectedValue(new Error('Could not save your profile.'))
+    await renderPage()
+    fillStudent()
+    submit()
+
+    expect(await screen.findByText('Could not save your profile.')).toBeTruthy()
+    expect(screen.queryByText('Profile saved.')).toBeNull()
+  })
+
+  it('shows an error when loading fails', async () => {
+    vi.mocked(getMyProfile).mockRejectedValue(new Error('Could not load your profile.'))
+    await renderPage()
+
+    expect(screen.getByText('Could not load your profile.')).toBeTruthy()
+  })
+
+  it('clears the confirmation when a field changes after submitting', async () => {
+    await renderPage()
+    fillStudent()
+    submit()
+    expect(await screen.findByText('Profile saved.')).toBeTruthy()
 
     toggle('Grow my network')
     expect(screen.queryByRole('status')).toBeNull()

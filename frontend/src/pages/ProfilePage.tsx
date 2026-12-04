@@ -1,4 +1,5 @@
-import { useState, type ReactNode, type SubmitEvent } from 'react'
+import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react'
+import { getMyProfile, saveMyProfile, type ApiProfile } from '../api/profileApi.ts'
 import SuggestionInput from '../components/SuggestionInput.tsx'
 import { majors } from '../data/majors.ts'
 
@@ -104,6 +105,38 @@ function validate(profile: Profile): ProfileErrors {
   return errors
 }
 
+// The form says "alum" and splits out "Other" industries; the API doesn't.
+function fromApi(saved: ApiProfile): Profile {
+  const knownIndustry = saved.industry === '' || industries.includes(saved.industry)
+  return {
+    role: saved.profile_type === 'alumnus' ? 'alum' : 'student',
+    studentYear: saved.student_year ?? '',
+    graduationYear: saved.graduation_year === null ? '' : String(saved.graduation_year),
+    major: saved.major,
+    industry: knownIndustry ? saved.industry : 'Other',
+    otherIndustry: knownIndustry ? '' : saved.industry,
+    jobTitle: saved.job_title,
+    goals: saved.goals,
+    goalDetails: saved.goal_details,
+  }
+}
+
+function toApi(profile: Profile): ApiProfile {
+  const isStudent = profile.role === 'student'
+  const industry =
+    profile.industry === 'Other' ? profile.otherIndustry.trim() : profile.industry
+  return {
+    profile_type: isStudent ? 'student' : 'alumnus',
+    student_year: isStudent ? profile.studentYear : null,
+    graduation_year: isStudent ? null : Number(profile.graduationYear.trim()),
+    major: profile.major.trim(),
+    industry: isStudent ? '' : industry,
+    job_title: isStudent ? '' : profile.jobTitle.trim(),
+    goals: profile.goals,
+    goal_details: profile.goalDetails.trim(),
+  }
+}
+
 type FieldProps = {
   id: string
   label: string
@@ -131,6 +164,26 @@ function ProfilePage() {
   const [profile, setProfile] = useState(emptyProfile)
   const [errors, setErrors] = useState<ProfileErrors>({})
   const [saved, setSaved] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [apiError, setApiError] = useState('')
+
+  useEffect(() => {
+    let ignore = false
+    getMyProfile()
+      .then((existing) => {
+        if (!ignore && existing) setProfile(fromApi(existing))
+      })
+      .catch((error: Error) => {
+        if (!ignore) setApiError(error.message)
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false)
+      })
+    return () => {
+      ignore = true
+    }
+  }, [])
 
   function update(field: Exclude<keyof Profile, 'goals'>, value: string) {
     setProfile({ ...profile, [field]: value })
@@ -152,12 +205,32 @@ function ProfilePage() {
     setSaved(false)
   }
 
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     const nextErrors = validate(profile)
     setErrors(nextErrors)
-    // TODO: send to the profile API once it exists.
-    setSaved(Object.keys(nextErrors).length === 0)
+    if (Object.keys(nextErrors).length > 0) return
+
+    setSaving(true)
+    setApiError('')
+    try {
+      setProfile(fromApi(await saveMyProfile(toApi(profile))))
+      setSaved(true)
+    } catch (error) {
+      setApiError((error as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-gray-100 px-4 py-8">
+        <p role="status" className="text-center text-gray-700">
+          Loading your profile…
+        </p>
+      </main>
+    )
   }
 
   return (
@@ -311,14 +384,21 @@ function ProfilePage() {
 
         <button
           type="submit"
-          className="rounded-md bg-orange-600 px-4 py-2 font-semibold text-white hover:bg-orange-700"
+          disabled={saving}
+          className="rounded-md bg-orange-600 px-4 py-2 font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
         >
-          Save profile
+          {saving ? 'Saving…' : 'Save profile'}
         </button>
 
         {saved && (
           <p role="status" className="text-sm text-gray-700">
-            Looks good. Saving isn't connected yet, so this profile will clear when you refresh.
+            Profile saved.
+          </p>
+        )}
+
+        {apiError && (
+          <p role="alert" className="text-sm text-red-700">
+            {apiError}
           </p>
         )}
       </form>

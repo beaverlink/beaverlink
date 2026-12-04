@@ -4,7 +4,7 @@
 
 A FastAPI backend in `backend/` with `GET /health` and the profile endpoints (`GET` and `PUT /profiles/me`), which store profiles in PostgreSQL. The profile endpoints accept a Better Auth bearer token and return `401` without a valid one. A Vite + React + TypeScript frontend in `frontend/` provides a real Better Auth login and signup flow backed by the separate Node.js auth service. The role-based demo dashboards remain role-based UI demonstrations with fake in-memory fixtures in `src/data/` (people, events, attendees, and computed matches). Authentication identity is separate from application profile types; authenticated users without a profile remain in an incomplete-profile state until a profile model provides an authoritative type. `supabase/config.toml` configures local PostgreSQL 17 for development, and CI uses the same major version. CI (`.github/workflows/ci.yml`) runs `ruff` and `pytest` for the backend and `tsc`, `eslint`, Vitest, and `vite build` for the frontend, on every pull request to `dev` and `main`.
 
-The profile form at `/profile` validates student and alumni input but is not connected to the profile API yet.
+The profile form at `/profile` requires sign-in, loads the user's saved profile, and saves it with `PUT /profiles/me` (`frontend/src/api/profileApi.ts`).
 
 ## Context
 
@@ -46,7 +46,7 @@ flowchart LR
 | `GET /events/{event_id}/matches` | Planned | Returns the signed-in user's ranked matches for one event, highest score first (see the match shape below). |
 | `POST /events/{event_id}/check-in` | Planned | Marks the signed-in user as arrived, so live matching can skip no-shows. |
 
-Planned rule: all data goes through FastAPI; the frontend never queries the database directly.
+Rule: all data goes through FastAPI; the frontend never queries the database directly. FastAPI allows CORS only from `FRONTEND_URL`, for `GET` and `PUT` with the `Authorization` and `Content-Type` headers.
 
 ### FastAPI authentication contract
 
