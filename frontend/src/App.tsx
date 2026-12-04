@@ -6,6 +6,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { HomePage } from './pages/HomePage'
 import { PublicLanding } from './pages/PublicLanding'
 import { ProtectedRoute } from './auth/ProtectedRoute'
+import { AppShell } from './components/shared'
 import { useAuth } from './auth/useAuth'
 
 // Logged-in visitors go straight to their home; everyone else sees the
@@ -35,7 +36,9 @@ function App() {
         path="/profile"
         element={
           <ProtectedRoute>
-            <ProfilePage />
+            <AppShell>
+              <ProfilePage />
+            </AppShell>
           </ProtectedRoute>
         }
       />

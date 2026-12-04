@@ -225,16 +225,16 @@ function ProfilePage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-gray-100 px-4 py-8">
+      <div className="py-2">
         <p role="status" className="text-center text-gray-700">
           Loading your profile…
         </p>
-      </main>
+      </div>
     )
   }
 
   return (
-    <main className="min-h-screen bg-gray-100 px-4 py-8">
+    <div className="py-2">
       <form
         noValidate
         onSubmit={handleSubmit}
@@ -402,7 +402,7 @@ function ProfilePage() {
           </p>
         )}
       </form>
-    </main>
+    </div>
   )
 }
 
