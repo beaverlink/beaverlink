@@ -145,7 +145,9 @@ dropped without touching anything else. Profiles and surveys are personal data
 
 **Supabase Data API.** Nothing calls Supabase's REST or GraphQL endpoints, so the Data API must be off before real data goes in. If the `better_auth` schema were exposed through it, `jwks` would leak the token signing key (anyone could forge tokens FastAPI accepts) and `account` would leak password hashes. `supabase/config.toml` still has `[api] enabled = true` for local development.
 
-**Today.** The backend runs only locally (see README.md). Staging and rollback are planned in `docs/risks.md`.
+**Today.** `main` runs in production on the BeaverLink Vercel team (Hobby plan) as two projects: `beaverlink` builds `frontend/` with Vite (https://beaverlink.vercel.app), and `beaverlink-api` runs `backend/` as FastAPI (https://beaverlink-api.vercel.app/health). A project routing rule serves `index.html` for client-side routes. Neither project has environment variables yet, and the auth service is not deployed. Both projects are connected to this GitHub repo, so pushes to `main` deploy production and other branches, including `dev`, get preview deployments. Staging and rollback are planned in `docs/risks.md`.
+
+**Backend dependencies.** Vercel installs Python dependencies from `pyproject.toml` when one exists and ignores `requirements.txt`, so `backend/` keeps its dependencies only in `requirements.txt` and its pytest settings in `pytest.ini`.
 
 ## Decisions Deferred on Purpose
 
