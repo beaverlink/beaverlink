@@ -2,7 +2,7 @@
 
 ## What Exists at This Commit
 
-A FastAPI backend in `backend/` with `GET /health` and the profile endpoints (`GET` and `PUT /profiles/me`), which store profiles in PostgreSQL. The profile endpoints reject every request with `401` until FastAPI checks Better Auth tokens. A Vite + React + TypeScript frontend in `frontend/` provides a real Better Auth login and signup flow backed by the separate Node.js auth service. The role-based demo dashboards remain role-based UI demonstrations with fake in-memory fixtures in `src/data/` (people, events, attendees, and computed matches). Authentication identity is separate from application profile types; authenticated users without a profile remain in an incomplete-profile state until a profile model provides an authoritative type. `supabase/config.toml` configures local PostgreSQL 17 for development, and CI uses the same major version. CI (`.github/workflows/ci.yml`) runs `ruff` and `pytest` for the backend and `tsc`, `eslint`, Vitest, and `vite build` for the frontend, on every pull request to `dev` and `main`.
+A FastAPI backend in `backend/` with `GET /health` and the profile endpoints (`GET` and `PUT /profiles/me`), which store profiles in PostgreSQL. The profile endpoints accept a Better Auth bearer token and return `401` without a valid one. A Vite + React + TypeScript frontend in `frontend/` provides a real Better Auth login and signup flow backed by the separate Node.js auth service. The role-based demo dashboards remain role-based UI demonstrations with fake in-memory fixtures in `src/data/` (people, events, attendees, and computed matches). Authentication identity is separate from application profile types; authenticated users without a profile remain in an incomplete-profile state until a profile model provides an authoritative type. `supabase/config.toml` configures local PostgreSQL 17 for development, and CI uses the same major version. CI (`.github/workflows/ci.yml`) runs `ruff` and `pytest` for the backend and `tsc`, `eslint`, Vitest, and `vite build` for the frontend, on every pull request to `dev` and `main`.
 
 The profile form at `/profile` validates student and alumni input but is not connected to the profile API yet.
 
@@ -40,8 +40,8 @@ flowchart LR
 | `GET /health` | Built | Returns `200` with `{"status": "ok"}`. Tested by `backend/tests/test_health.py`. |
 | `POST /api/auth/request-password-reset` | Built | Better Auth endpoint returns the same success payload for known and unknown emails. `sendResetPassword` uses the configured SMTP adapter. |
 | `POST /api/auth/reset-password` | Built | Better Auth validates the one-use token and 12–128-character password, resets the credential, and revokes existing sessions. |
-| `GET /profiles/me` | Built, returns `401` until the token check exists | Returns `200` with the signed-in user's profile, or `404` if they have not created one yet. Tested by `backend/tests/test_profiles.py`. |
-| `PUT /profiles/me` | Built, returns `401` until the token check exists | Creates or replaces the signed-in user's profile. Returns `200` with the saved profile, or `422` with the invalid fields. Tested by `backend/tests/test_profiles.py`. |
+| `GET /profiles/me` | Built | Returns `200` with the signed-in user's profile, or `404` if they have not created one yet. Tested by `backend/tests/test_profiles.py`. |
+| `PUT /profiles/me` | Built | Creates or replaces the signed-in user's profile. Returns `200` with the saved profile, or `422` with the invalid fields. Tested by `backend/tests/test_profiles.py`. |
 | `PUT /events/{event_id}/survey` | Planned | Saves the signed-in user's survey answers for one event. Answers can be edited until the event starts (FR-3). Fields are not decided yet. |
 | `GET /events/{event_id}/matches` | Planned | Returns the signed-in user's ranked matches for one event, highest score first (see the match shape below). |
 | `POST /events/{event_id}/check-in` | Planned | Marks the signed-in user as arrived, so live matching can skip no-shows. |
@@ -51,18 +51,21 @@ Planned rule: all data goes through FastAPI; the frontend never queries the data
 ### FastAPI authentication contract
 
 The Better Auth JWT plugin provides the token that FastAPI should accept for
-protected API requests. The backend should:
+protected API requests. The backend (`backend/app/auth.py`, tested by
+`backend/tests/test_auth.py`):
 
-- Read the token from `Authorization: Bearer <token>`.
-- Verify its signature with the cached JWKS document at
-  `${BETTER_AUTH_URL}/api/auth/jwks`. Refresh the JWKS when a token references
+- Reads the token from `Authorization: Bearer <token>`.
+- Verifies its signature with the cached JWKS document at
+  `${BETTER_AUTH_URL}/api/auth/jwks`. Refetches the JWKS when a token references
   an unknown `kid`.
-- Require `iss` (issuer) and `aud` (audience) to equal the configured
+- Requires `iss` (issuer) and `aud` (audience) to equal the configured
   `BETTER_AUTH_URL`.
-- Treat `sub` as the Better Auth user ID. Do not treat the email or a
+- Treats `sub` as the Better Auth user ID. Never treats the email or a
   frontend-provided profile field as the identity.
-- Reject expired, malformed, incorrectly signed, or otherwise mismatched
-  tokens with `401 Unauthorized`.
+- Rejects expired, malformed, incorrectly signed, or otherwise mismatched
+  tokens with `401 Unauthorized`. Returns `503` if the JWKS can't be fetched.
+- Accepts only the algorithm of the JWKS key the token names (EdDSA by
+  default), so a token can't choose `none` or a weaker one.
 
 The frontend gets a token from the authenticated Better Auth session with
 `authClient.token()` (the `jwtClient()` plugin is configured in

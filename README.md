@@ -2,7 +2,7 @@
 
 BeaverLink recommends who OSU students and alumni should meet at OSU Alumni Association networking events, and explains why each match makes sense.
 
-Status: backend with `GET /health` and the profile API (`/profiles/me`, not usable until the token check exists), plus a front-end-only demo login (no real authentication yet). See [docs/requirements.md](docs/requirements.md) and [docs/design.md](docs/design.md).
+Status: backend with `GET /health` and the profile API (`/profiles/me`, which requires a Better Auth token), plus Better Auth sign-in through the auth service. See [docs/requirements.md](docs/requirements.md) and [docs/design.md](docs/design.md).
 
 ## Quickstart
 
@@ -92,8 +92,11 @@ Point the backend at it and create the tables, from `backend/` with the virtual 
 
 ```bash
 export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+export BETTER_AUTH_URL=http://localhost:3000
 python -m app.migrate up
 ```
+
+`BETTER_AUTH_URL` must match the auth service's `BETTER_AUTH_URL`: FastAPI fetches its signing keys from `/api/auth/jwks` and requires tokens issued for that URL.
 
 `python -m app.migrate down` rolls back the latest migration.
 
