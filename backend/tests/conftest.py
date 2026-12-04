@@ -48,7 +48,7 @@ def client() -> Iterator[TestClient]:
 
 @pytest.fixture
 def sign_in() -> Callable[[str], None]:
-    """Stands in for the token check until it exists."""
+    """Signs in without a token, for tests that aren't about the token check."""
 
     def sign_in_as(user_id: str) -> None:
         app.dependency_overrides[get_current_user_id] = lambda: user_id
