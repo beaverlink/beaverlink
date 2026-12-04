@@ -277,11 +277,11 @@ test('reset revokes outstanding links and sessions for only this account', async
     return result.rows[0].identifier.slice('reset-password:'.length)
   }
 
-  const otherEmail = 'other-reset@example.com'
+  const otherEmail = 'other-reset@example.test'
   const signup = await post('/api/auth/sign-up/email', {
     name: 'Other Test User', email: otherEmail, password: originalPassword,
-  })
-  assert.ok(signup.ok)
+  }, undefined, '192.0.2.75')
+  assert.equal(signup.status, 200)
   const otherToken = await requestToken(otherEmail)
   const olderToken = await requestToken(userEmail)
   const token = await requestToken(userEmail)
