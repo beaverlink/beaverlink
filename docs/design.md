@@ -2,9 +2,9 @@
 
 ## What Exists at This Commit
 
-A FastAPI backend scaffold in `backend/` with one endpoint, `GET /health`, and one pytest test. A Vite + React + TypeScript frontend in `frontend/` provides a real Better Auth login and signup flow backed by the separate Node.js auth service. The role-based demo dashboards remain role-based UI demonstrations with fake in-memory fixtures in `src/data/` (people, events, attendees, and computed matches). Authentication identity is separate from application profile types; authenticated users without a profile remain in an incomplete-profile state until a profile model provides an authoritative type. `supabase/config.toml` configures local PostgreSQL 17 for development, and CI uses the same major version. CI (`.github/workflows/ci.yml`) runs `ruff` and `pytest` for the backend and `tsc`, `eslint`, Vitest, and `vite build` for the frontend, on every pull request to `dev` and `main`.
+A FastAPI backend in `backend/` with `GET /health` and the profile endpoints (`GET` and `PUT /profiles/me`), which store profiles in PostgreSQL. The profile endpoints reject every request with `401` until FastAPI checks Better Auth tokens. A Vite + React + TypeScript frontend in `frontend/` provides a real Better Auth login and signup flow backed by the separate Node.js auth service. The role-based demo dashboards remain role-based UI demonstrations with fake in-memory fixtures in `src/data/` (people, events, attendees, and computed matches). Authentication identity is separate from application profile types; authenticated users without a profile remain in an incomplete-profile state until a profile model provides an authoritative type. `supabase/config.toml` configures local PostgreSQL 17 for development, and CI uses the same major version. CI (`.github/workflows/ci.yml`) runs `ruff` and `pytest` for the backend and `tsc`, `eslint`, Vitest, and `vite build` for the frontend, on every pull request to `dev` and `main`.
 
-The profile form at `/profile` validates student and alumni input but does not save it.
+The profile form at `/profile` validates student and alumni input but is not connected to the profile API yet.
 
 ## Context
 
@@ -18,7 +18,7 @@ flowchart LR
   A[Alum] --> BL
   ST[Alumni Association<br/>event staff] --> BL
   BL -.later.-> GW[OSU Connections<br/>Graduway API]
-  BL -.sign-in.-> ID[Sign-in provider<br/>undecided]
+  BL -.sign-in.-> ID[Better Auth<br/>email and password]
 ```
 
 ## Containers
@@ -28,8 +28,8 @@ Zoom level: containers (the parts inside BeaverLink).
 ```mermaid
 flowchart LR
   U[Browser] --> FE[React frontend<br/>demo UI, mock data]
-  FE --> API[FastAPI backend<br/>scaffold exists]
-  API --> DB[(PostgreSQL + pgvector<br/>planned)]
+  FE -.not yet.-> API[FastAPI backend<br/>profile API]
+  API --> DB[(PostgreSQL + pgvector<br/>profiles table)]
   FE -.cookie sessions.-> AUTH[Better Auth Node service]
 ```
 
@@ -40,8 +40,8 @@ flowchart LR
 | `GET /health` | Built | Returns `200` with `{"status": "ok"}`. Tested by `backend/tests/test_health.py`. |
 | `POST /api/auth/request-password-reset` | Built | Better Auth endpoint returns the same success payload for known and unknown emails. `sendResetPassword` uses the configured SMTP adapter. |
 | `POST /api/auth/reset-password` | Built | Better Auth validates the one-use token and 12–128-character password, resets the credential, and revokes existing sessions. |
-| `GET /profiles/me` | Planned | Returns `200` with the signed-in user's profile, or `404` if they have not created one yet. |
-| `PUT /profiles/me` | Planned | Creates or replaces the signed-in user's profile. Returns `200` with the saved profile, or `422` with the invalid fields. |
+| `GET /profiles/me` | Built, returns `401` until the token check exists | Returns `200` with the signed-in user's profile, or `404` if they have not created one yet. Tested by `backend/tests/test_profiles.py`. |
+| `PUT /profiles/me` | Built, returns `401` until the token check exists | Creates or replaces the signed-in user's profile. Returns `200` with the saved profile, or `422` with the invalid fields. Tested by `backend/tests/test_profiles.py`. |
 | `PUT /events/{event_id}/survey` | Planned | Saves the signed-in user's survey answers for one event. Answers can be edited until the event starts (FR-3). Fields are not decided yet. |
 | `GET /events/{event_id}/matches` | Planned | Returns the signed-in user's ranked matches for one event, highest score first (see the match shape below). |
 | `POST /events/{event_id}/check-in` | Planned | Marks the signed-in user as arrived, so live matching can skip no-shows. |
@@ -82,7 +82,8 @@ The Better Auth session cookie is separate from this JWT. The browser uses the
 cookie with the auth service, while FastAPI verifies the bearer token locally
 from the public JWKS and does not need the auth database for every request.
 Users can only read or edit their own profile, because no profile endpoint
-takes another user's ID.
+takes another user's ID. A body that isn't valid JSON gets `422` before the
+token is checked.
 
 **Profile.** JSON fields use snake_case. A student's `PUT` body:
 
@@ -102,8 +103,9 @@ takes another user's ID.
 Responses return the same fields plus `updated_at`, which the server sets.
 
 - `profile_type` is `student` or `alumnus`. `guest` is planned (see Data Model) once its fields are agreed. Someone who is both (an OSU grad now in an OSU grad program) picks how they want to be matched and can change it later. Event roles and admin rights are not part of the profile; they get their own table when events are built.
-- Students need `student_year` and `major`. Alumni need `graduation_year` (four digits, not in the future) and `industry`.
-- `goals` needs at least one entry. `job_title` and `goal_details` are optional.
+- Students need `student_year` (`First year` through `Fifth year or later`, or `Graduate student`) and `major`. Alumni need `graduation_year` (four digits, not in the future) and `industry`. Fields for the other profile type are cleared, not stored.
+- `goals` needs 1 to 10 entries. `job_title` and `goal_details` are optional.
+- Text is trimmed. Fields are limited to 100 characters, except `goal_details`, which allows 1000.
 - When a user picks "Other" for industry, `industry` holds the text they typed.
 
 **Match.** Per FR-5, the factor scores add up to the match score, and the weights add up to 100. Each match includes a short summary of the other person so the list can show who they are. Which fields that summary may show is decided in #39.
@@ -129,15 +131,11 @@ Responses return the same fields plus `updated_at`, which the server sets.
 
 ## Data Model
 
-None yet. Planned tables: users, profiles, events, event roles (attendee or
-organizer, per event), surveys, matches. The `profiles.profile_type` field is
-the source of truth for application roles (`student`, `alumnus`, or `guest`);
-Better Auth owns identity and credentials only. The frontend may show a null
-role while the profile is incomplete or before the profile has loaded, but it
-must not accept a client-supplied role as authoritative. If embeddings are
-adopted, they go in a separate `profile_embeddings` table so they can be
-dropped without touching anything else. Profiles and surveys are personal data
-(see [`docs/requirements.md`](requirements.md), C-1).
+**Built:** `profiles`, one row per user, keyed by the Better Auth user ID. Its columns match the profile fields above, and it has no foreign key to Better Auth's `user` table because that table lives in the auth service's schema. Row-level security is on with no policies, so Supabase's Data API can't read or write it; FastAPI connects as the table owner, which the rule doesn't apply to. Schema changes are SQL files in `backend/migrations/`, each with a down step, applied with `python -m app.migrate up` and rolled back with `python -m app.migrate down`. Backend tests apply them to a separate test database (`TEST_DATABASE_URL`) and roll every migration back and forward again.
+
+**Planned tables:** events, event roles (attendee or organizer, per event), surveys, matches. If embeddings are adopted, they go in a separate `profile_embeddings` table so they can be dropped without touching anything else. Profiles and surveys are personal data (see [`docs/requirements.md`](requirements.md), C-1).
+
+The `profiles.profile_type` field is the source of truth for application roles (`student`, `alumnus`, or `guest`); Better Auth owns identity and credentials only. The frontend may show a null role while the profile is incomplete or before the profile has loaded, but it must not accept a client-supplied role as authoritative.
 
 ## Deployment
 
