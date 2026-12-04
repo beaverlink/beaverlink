@@ -2,7 +2,7 @@
 
 ## What Exists at This Commit
 
-A FastAPI backend scaffold in `backend/` with one endpoint, `GET /health`, and one pytest test. A Vite + React + TypeScript frontend in `frontend/` provides a real Better Auth login and signup flow backed by the separate Node.js auth service. The role-based demo dashboards remain role-based UI demonstrations with fake in-memory fixtures in `src/data/` (people, events, attendees, and computed matches). Authentication identity is separate from application profile types; authenticated users without a profile remain in an incomplete-profile state until a profile model provides an authoritative type. `supabase/config.toml` configures local PostgreSQL 17 for development, and CI uses the same major version. CI (`.github/workflows/ci.yml`) runs `ruff` and `pytest` for the backend and `tsc`, `eslint`, Vitest, and `vite build` for the frontend, on every pull request to `dev` and `main`.
+A FastAPI backend scaffold in `backend/` with one endpoint, `GET /health`, and one pytest test. A Vite + React + TypeScript frontend in `frontend/` provides a real Better Auth login and signup flow backed by the separate Node.js auth service. The role-based demo dashboards remain role-based UI demonstrations with fake in-memory fixtures in `src/data/` (people, events, attendees, and computed matches). Authentication identity is separate from application profile types; authenticated users without a profile remain in an incomplete-profile state until a profile model provides an authoritative type. `supabase/config.toml` configures local PostgreSQL 17 for development, and CI uses the same major version. CI (`.github/workflows/ci.yml`) runs `ruff` and `pytest` for the backend (with a pgvector Postgres service) and `tsc`, `eslint`, Vitest, and `vite build` for the frontend, on every pull request to `dev` and `main`.
 
 The profile form at `/profile` validates student and alumni input but does not save it.
 
@@ -10,7 +10,7 @@ The profile form at `/profile` validates student and alumni input but does not s
 
 Zoom level: system context (BeaverLink as one box).
 
-Students and alumni use BeaverLink before and during OSU Alumni Association events. Later, profiles may also be filled from OSU Connections (Gravyty's Graduway API).
+Students, alumni, and alumni association event staff use BeaverLink before and during OSU Alumni Association events. Later, profiles may also be filled from OSU Connections (Gravyty's Graduway API).
 
 ```mermaid
 flowchart LR
@@ -151,10 +151,10 @@ dropped without touching anything else. Profiles and surveys are personal data
 
 ## Decisions Deferred on Purpose
 
-Database host and login library are decided: Supabase as hosted Postgres with Better Auth (accepted, `docs/rfcs/2026-10-25-supabase-benjamin-s.md`). The rest each have a proposed RFC, either in `docs/rfcs/` or in an open pull request:
+Database host and login library are decided: Supabase as hosted Postgres with Better Auth (accepted, [RFC](rfcs/2026-10-25-supabase-benjamin-s.md)). The rest each have a proposed RFC, either in `docs/rfcs/` or in an open pull request:
 
-- Profile data source and sign-in method (hybrid with swappable sources, proposed).
-- Whether v1 matching uses stored embeddings (local model, separate table, off by default, proposed).
+- [Profile data source and sign-in method (hybrid with swappable sources, proposed).](rfcs/2026-10-25-profile-data-sign-in-andy-n.md)
+- [Whether v1 matching uses stored embeddings (local model, separate table, off by default, proposed).](rfcs/2026-10-26-embeddings-tyler-q.md)
 
 ## Open Technical Questions
 
