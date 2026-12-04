@@ -133,7 +133,7 @@ Responses return the same fields plus `updated_at`, which the server sets.
 
 **Built:** `profiles`, one row per user, keyed by the Better Auth user ID. Its columns match the profile fields above, and it has no foreign key to Better Auth's `user` table because that table lives in the auth service's schema. Row-level security is on with no policies, so Supabase's Data API can't read or write it; FastAPI connects as the table owner, which the rule doesn't apply to. Schema changes are SQL files in `backend/migrations/`, each with a down step, applied with `python -m app.migrate up` and rolled back with `python -m app.migrate down`. Backend tests apply them to a separate test database (`TEST_DATABASE_URL`) and roll every migration back and forward again.
 
-**Planned tables:** events, event roles (attendee or organizer, per event), surveys, matches. If embeddings are adopted, they go in a separate `profile_embeddings` table so they can be dropped without touching anything else. Profiles and surveys are personal data (see `docs/requirements.md`, C-1).
+**Planned tables:** events, event roles (attendee or organizer, per event), surveys, matches. If embeddings are adopted, they go in a separate `profile_embeddings` table so they can be dropped without touching anything else. Profiles and surveys are personal data (see [`docs/requirements.md`](requirements.md), C-1).
 
 The `profiles.profile_type` field is the source of truth for application roles (`student`, `alumnus`, or `guest`); Better Auth owns identity and credentials only. The frontend may show a null role while the profile is incomplete or before the profile has loaded, but it must not accept a client-supplied role as authoritative.
 
