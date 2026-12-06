@@ -34,7 +34,7 @@ At OSU Alumni Association networking events, students and alumni do not know who
 | NFR-1 | Privacy: development and CI use fake seed data only. | Must | No real names or emails in seed files or test fixtures (checked in review). |
 | NFR-2 | Security: authorization lives in the backend and secrets stay out of the repo and the frontend build. | Must | Every endpoint that touches user data has a test that rejects a missing or wrong token. |
 | NFR-3 | Portability: the database runs on plain PostgreSQL with pgvector. | Must | CI applies all migrations to the plain Postgres container it already runs. |
-| NFR-4 | Usability: signup is fast. | Should | Most of at least 5 test users finish profile and survey in under 5 minutes. |
+| NFR-4 | Usability: signup is fast. | Should | Most of at least 5 attendees at the first event BeaverLink is tested at finish profile and survey in under 5 minutes. |
 | NFR-5 | Explainability: match scores are not opaque. | Should | Same as FR-5's criterion. |
 
 ## Constraints
@@ -53,8 +53,8 @@ Limits the team did not choose:
 
 | Metric | Target | Decision rule | How we collect it |
 | --- | --- | --- | --- |
-| Attendees who finish the event survey before the event | 60% | Below 60% at the first pilot event: shorten the survey or add profile auto-fill before the next event. | Survey completions in the database divided by the event's attendee list. |
-| Time to finish profile and survey | Under 5 minutes for most users | If most of 5 test users take longer, cut or reorder survey questions. | Timed usability sessions. |
+| Attendees who finish the event survey before the event | 60% | Below 60% at the first event BeaverLink is tested at: shorten the survey or add profile auto-fill before the next event. | Survey completions in the database divided by the event's attendee list. |
+| Time to finish profile and survey | Under 5 minutes for most users | If most of the first 5 attendees take longer, cut or reorder survey questions. | Time from account creation to the saved survey, from the database. |
 
 ## Non-Goals
 
