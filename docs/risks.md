@@ -134,7 +134,7 @@ Rank 1 is the risk to work on first. Open risks are ranked by likelihood times i
 | Data-use terms for student and alumni data | Any real data | Andy Nguyen | OSU Alumni Association (partner) | Start by 2026-11-29 | Open |
 | OSU enables Graduway API access | Profile import | Andy Nguyen | OSU Connections admin (via Gravyty contact) | Asked 2026-10-22 | In progress; early answers suggest the API lacks the fields matching needs |
 | Gravyty legal approval to store profile data | Profile import | Andy Nguyen | Gravyty | Asked 2026-10-22 | Pending |
-| Alumni Association events to test BeaverLink at, and their dates | Real-user testing (Definition of Shipped) | Benjamin Smithynunta | OSU Alumni Association (partner) | Start by winter week 1 | In discussion with Karla by email and at a partner meeting |
+| Alumni Association events to test BeaverLink at, and their dates | Real-user testing (Definition of Shipped) | Benjamin Smithynunta | OSU Alumni Association (partner) | Start by 2026-12-11 | In discussion with Karla by email and at a partner meeting |
 | Eventbrite registrant export for each test event, and a BeaverLink link on its registration page | Survey completion metric; reaching attendees | Andy Nguyen | OSU Alumni Association (partner) | Start by winter week 6 | Not asked |
 | Production SMTP provider account on the partner's mailbox | Password reset email in production (R9) | Benjamin Smithynunta | SMTP provider | Start by winter week 1 | Not started |
 
