@@ -4,8 +4,10 @@
 
 Follow the README.md quickstart first. Beyond it:
 
+- Local services: PostgreSQL 17 in Docker (`npx supabase db start`, port 54322), the auth service (port 3000), the frontend (port 5173), and the API (port 8000).
+- Environment variables: `auth/.env` (every variable is in `auth/.env.example`; the README quickstart writes the local values) and `frontend/.env.local` (copied from `frontend/.env.example`). The backend needs none yet. Both files are gitignored; never commit them. Production values live only in Vercel's environment settings.
 - The backend virtual environment lives in `backend/.venv` (gitignored).
-- No environment variables or local services are needed yet. When they are, list them here and add a `.env.example`; never commit `.env`.
+- Optional: run Mailpit to see password reset emails locally (README, "Password reset email").
 - Use fake seed data only. Profiles are real people's personal data.
 
 ## Local checks
@@ -33,15 +35,14 @@ npm run build
 npm test
 ```
 
-`auth/npm test` requires a disposable PostgreSQL 17 database and test-only
-environment variables. It does not use Supabase or live email.
+The auth `npm test` wipes its database, so it needs a disposable local database and test-only environment variables; the README's "Auth service tests" section has the exact command. It never uses hosted Supabase or live email.
 
 ## Branches and commits
 
 - The default branch is `main`. Feature work branches off `dev` and PRs back into `dev`.
 - Name branches `<type>/<short-description>` (`feat/`, `fix/`, `chore/`, `docs/`), e.g. `feat/match-scoring`.
 - Commits use the matching prefix and say what changed and why, e.g. `feat: add match scoring for event surveys`.
-- `dev` merges into `main` by PR once `dev` is validated and reviewed.
+- `dev` merges into `main` by PR once `dev` is validated on its Vercel preview deployment and reviewed. Each push to `main` deploys production.
 - No direct pushes or force-pushes to `dev` or `main`.
 
 ## Pull requests and review
@@ -55,11 +56,14 @@ environment variables. It does not use Supabase or live email.
 
 ## Definition of Done
 
-- Meets the Projects item's acceptance criteria.
-- Tested manually; CI passes or the failure is justified in the PR.
-- Reviewed, approved, and merged into `dev`.
-- Docs in `docs/` updated in the same PR if behavior changed.
-- No secrets or real personal data in the diff.
+Each check names what enforces it.
+
+- Meets the Projects item's acceptance criteria. Enforced by the reviewer's approval: branch protection on `dev` and `main` requires one approval.
+- CI passes: backend lint, format, and tests; frontend typecheck, lint, tests, and build; auth typecheck, build, and integration tests. Enforced by `.github/workflows/ci.yml` on every PR. Not yet a merge gate: branch protection does not require the CI checks to pass (#17, risk R7, owner Tyler Quach), so a red CI needs the written reason above until it is.
+- Tested manually, and for frontend or API changes, checked on the PR's Vercel preview deployment. Enforced by review: the PR says how it was tested.
+- Docs in `docs/` updated in the same PR if behavior changed. Enforced by review.
+- No secrets or real personal data in the diff. `.gitignore` keeps `.env` files out; review checks the rest.
+- Merged into `dev` through the PR. Branch protection on `dev` and `main` requires a PR and blocks force pushes. Repo admins can technically bypass it.
 
 ## Where other work lives
 

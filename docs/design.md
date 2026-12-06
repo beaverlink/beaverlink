@@ -2,7 +2,7 @@
 
 ## What Exists at This Commit
 
-A FastAPI backend scaffold in `backend/` with one endpoint, `GET /health`, and one pytest test. A Vite + React + TypeScript frontend in `frontend/` provides a real Better Auth login and signup flow backed by the separate Node.js auth service. The role-based demo dashboards remain role-based UI demonstrations with fake in-memory fixtures in `src/data/` (people, events, attendees, and computed matches). Authentication identity is separate from application profile types; authenticated users without a profile remain in an incomplete-profile state until a profile model provides an authoritative type. `supabase/config.toml` configures local PostgreSQL 17 for development, and CI uses the same major version. CI (`.github/workflows/ci.yml`) runs `ruff` and `pytest` for the backend and `tsc`, `eslint`, Vitest, and `vite build` for the frontend, on every pull request to `dev` and `main`.
+A FastAPI backend scaffold in `backend/` with one endpoint, `GET /health`, and one pytest test. A Vite + React + TypeScript frontend in `frontend/` provides a real Better Auth login and signup flow backed by the separate Node.js auth service. The role-based demo dashboards remain role-based UI demonstrations with fake in-memory fixtures in `src/data/` (people, events, attendees, and computed matches). Authentication identity is separate from application profile types; authenticated users without a profile remain in an incomplete-profile state until a profile model provides an authoritative type. `supabase/config.toml` configures local PostgreSQL 17 for development, and CI uses the same major version. CI (`.github/workflows/ci.yml`) runs `ruff` and `pytest` for the backend, `tsc`, `eslint`, Vitest, and `vite build` for the frontend, and typecheck, build, and the integration tests for the auth service, on every pull request.
 
 The profile form at `/profile` validates student and alumni input but does not save it.
 
@@ -18,7 +18,7 @@ flowchart LR
   A[Alum] --> BL
   ST[Alumni Association<br/>event staff] --> BL
   BL -.later.-> GW[OSU Connections<br/>Graduway API]
-  BL -.sign-in.-> ID[Sign-in provider<br/>undecided]
+  BL -.later.-> ID[Google or LinkedIn<br/>sign-in]
 ```
 
 ## Containers
@@ -27,10 +27,11 @@ Zoom level: containers (the parts inside BeaverLink).
 
 ```mermaid
 flowchart LR
-  U[Browser] --> FE[React frontend<br/>demo UI, mock data]
-  FE --> API[FastAPI backend<br/>scaffold exists]
-  API --> DB[(PostgreSQL + pgvector<br/>planned)]
+  U[Browser] --> FE[React frontend<br/>auth pages, profile form,<br/>fixture dashboards]
   FE -.cookie sessions.-> AUTH[Better Auth Node service]
+  AUTH --> DB[(PostgreSQL 17<br/>better_auth schema)]
+  FE -.planned: bearer JWT.-> API[FastAPI backend<br/>GET /health only]
+  API -.planned.-> DB
 ```
 
 ## Interfaces and Contracts
@@ -145,20 +146,22 @@ dropped without touching anything else. Profiles and surveys are personal data
 
 **Supabase Data API.** Nothing calls Supabase's REST or GraphQL endpoints, so the Data API must be off before real data goes in. If the `better_auth` schema were exposed through it, `jwks` would leak the token signing key (anyone could forge tokens FastAPI accepts) and `account` would leak password hashes. `supabase/config.toml` still has `[api] enabled = true` for local development.
 
-**Today.** `main` runs in production on the BeaverLink Vercel team (Hobby plan) as two projects: `beaverlink` builds `frontend/` with Vite (https://beaverlink.vercel.app), and `beaverlink-api` runs `backend/` as FastAPI (https://beaverlink-api.vercel.app/health). A project routing rule serves `index.html` for client-side routes. Neither project has environment variables yet, and the auth service is not deployed. Both projects are connected to this GitHub repo, so pushes to `main` deploy production and other branches, including `dev`, get preview deployments. Staging and rollback are planned in `docs/risks.md`.
+**Today.** Production runs on the BeaverLink Vercel team (Hobby plan) as two projects connected to this GitHub repo: `beaverlink` builds `frontend/` with Vite (https://beaverlink.vercel.app), and `beaverlink-api` runs `backend/` as FastAPI (https://beaverlink-api.vercel.app/health). A project routing rule serves `index.html` for client-side routes. Each push to `main` deploys both projects to production from that commit. Every other branch and pull request, including `dev`, gets a preview deployment, which is where changes are tried before they reach `main`; Vercel Authentication limits previews to team members. Neither project has environment variables yet, and the auth service is not deployed (#62), so production serves the frontend and `/health` only (risk R10). Rollback is in `docs/risks.md`.
 
 **Backend dependencies.** Vercel installs Python dependencies from `pyproject.toml` when one exists and ignores `requirements.txt`, so `backend/` keeps its dependencies only in `requirements.txt` and its pytest settings in `pytest.ini`.
 
 ## Decisions Deferred on Purpose
 
-Database host and login library are decided: Supabase as hosted Postgres with Better Auth (accepted, `docs/rfcs/2026-10-25-supabase-benjamin-s.md`). The rest each have a proposed RFC, either in `docs/rfcs/` or in an open pull request:
+Decided, each in an accepted RFC in `docs/rfcs/`: Supabase as hosted Postgres with Better Auth (`2026-10-25-supabase-benjamin-s.md`), standalone accounts with profiles users enter themselves (`2026-10-25-profile-data-sign-in-andy-n.md`), and relational tables with versioned JSONB for survey answers (`2026-10-25-brady-hanna-recommendation-data-model.md`).
 
-- Profile data source and sign-in method (hybrid with swappable sources, proposed).
-- Whether v1 matching uses stored embeddings (local model, separate table, off by default, proposed).
+Deferred on purpose:
+
+- Whether v1 matching uses stored embeddings. Proposed: a local model, a separate table, and off by default until evaluated (`2026-10-26-embeddings-tyler-q.md`), waiting on the partner's data-use terms.
+- Google or LinkedIn sign-in for alumni, which Better Auth can add later without moving accounts.
 
 ## Open Technical Questions
 
-- Can Vercel's free plan run the Node auth service next to FastAPI? Untested until the RFC's spike (by 2026-12-06).
+- Can Vercel's free plan run the Node auth service next to FastAPI? Untested; the spike is #53 and the deploy is #62.
 - Which OAuth providers can alumni use (Google, LinkedIn, OSU)?
 - Does the CI Postgres image need extra extensions once migrations exist?
 

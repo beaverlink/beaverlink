@@ -2,7 +2,24 @@
 
 **Objective:** a walking skeleton deployed by fall week 10 that recommends who to meet at an OSU Alumni Association event, using only data we are allowed to hold. Impact is rated against this objective.
 
-This is the only risk register for BeaverLink. Risks are sorted with high-high first. Review the top of this file at every sprint planning, and update it in the same PR as any change that affects a risk. When a trigger fires, the risk becomes an issue on the board.
+This is the only risk register for BeaverLink. Risks are listed in rank order. Review the top of this file at every sprint planning, and update it in the same PR as any change that affects a risk. When a trigger fires, the risk becomes an issue on the board.
+
+## Ranking
+
+Rank 1 is the risk to work on first. Open risks are ranked by likelihood times impact, then by how soon the trigger can fire.
+
+| Rank | Risk | Category | Likelihood | Impact | Owner | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | R10. Walking skeleton not end to end | Technical | High | High | Andy Nguyen | Triggered 2026-12-06 |
+| 2 | R2. No data-use terms | Business | High | High | Andy Nguyen | Open |
+| 3 | R3. OSU Connections data unavailable | Technical | High | Medium | Andy Nguyen | Open |
+| 4 | R4. Alumni cannot use OSU login | Technical | High | Medium | Andy Nguyen | Open |
+| 5 | R5. User accounts locked to one vendor | Technical | Medium | High | Benjamin Smithynunta | Open |
+| 6 | R9. Password reset email delivery is not configured | Technical | Medium | High | Benjamin Smithynunta | Open |
+| 7 | R7. Branch protection not enforced | Technical | Medium | Medium | Tyler Quach | Partly mitigated |
+| 8 | R6. Embeddings do not help or leak text | Technical | Medium | Medium | Tyler Quach | Open |
+| 9 | R8. Inconsistent code from heavy AI use | Team | Medium | Medium | Brady Hanna | Open |
+| — | R1. No partner email for hosting accounts | Business | Low | High | Benjamin Smithynunta | Resolved 2026-11-26 |
 
 ## Risks
 
@@ -34,7 +51,7 @@ This is the only risk register for BeaverLink. Risks are sorted with high-high f
 - **Likelihood:** High, because early answers suggest the API returns job title and company but not the fields matching needs.
 - **Impact:** Medium, because manual profile entry still works.
 - **Owner:** Andy Nguyen
-- **Response:** build manual entry first; the API is an optional source (RFC: profile data source).
+- **Response:** build manual entry first. The profile data RFC (accepted 2026-11-08) does not use the Graduway API for now; it stays an optional later source.
 - **Trigger:** no API access by the time profile features start.
 
 ### R4. Alumni cannot use OSU login
@@ -57,6 +74,26 @@ This is the only risk register for BeaverLink. Risks are sorted with high-high f
 - **Response:** keep users in our own database (RFC: Supabase with Better Auth).
 - **Trigger:** a PR imports `@supabase/supabase-js` in the frontend or references `auth.uid()`.
 
+### R9. Password reset email delivery is not configured
+
+- **Statement:** if SMTP is missing or misconfigured, password reset requests cannot deliver reset links, despite otherwise valid account recovery requests.
+- **Category:** Technical
+- **Likelihood:** Medium for new deployments, low once deployment configuration is reviewed.
+- **Impact:** High, because users cannot recover accounts.
+- **Owner:** Benjamin Smithynunta
+- **Response:** use Mailpit for local testing; configure SMTP variables only through environment configuration in deployed environments. The auth service reports missing configuration locally and rejects production reset requests without logging tokens or links.
+- **Trigger:** a valid reset request completes without an email in a mail-testing inbox or production mail-provider dashboard.
+
+### R7. Branch protection not enforced
+
+- **Statement:** if GitHub rules do not enforce CONTRIBUTING.md, changes can reach `dev` or `main` without review.
+- **Category:** Technical
+- **Likelihood:** Medium. Checked on 2026-12-06: `dev` and `main` require a PR with one approval and block force pushes, but no CI check is required to merge, and repo admins can bypass the rules.
+- **Impact:** Medium, because the checkpoint grades history.
+- **Owner:** Tyler Quach
+- **Response:** add the backend, frontend, and auth CI jobs as required status checks on `dev` and `main` (#17). Until then, a PR merged with red CI states its reason at the top (CONTRIBUTING.md).
+- **Trigger:** any commit on `dev` or `main` that did not come from a PR.
+
 ### R6. Embeddings do not help or leak text
 
 - **Statement:** if embeddings are added without evaluation, matching may not improve, or free text may reach a third party.
@@ -67,16 +104,6 @@ This is the only risk register for BeaverLink. Risks are sorted with high-high f
 - **Response:** local model, separate table, off by default until evaluated (RFC: embeddings).
 - **Trigger:** a PR adds a vector column to the profile table or calls a hosted embedding API.
 
-### R7. Branch protection not enforced
-
-- **Statement:** if GitHub rules do not enforce CONTRIBUTING.md, changes can reach `dev` or `main` without review.
-- **Category:** Technical
-- **Likelihood:** Medium, because the rules have not been checked against CONTRIBUTING.md.
-- **Impact:** Medium, because the checkpoint grades history.
-- **Owner:** Tyler Quach
-- **Response:** confirm the rulesets match CONTRIBUTING.md.
-- **Trigger:** any commit on `dev` or `main` that did not come from a PR.
-
 ### R8. Inconsistent code from heavy AI use
 
 - **Statement:** with four people and AI tools writing code, inconsistent patterns may get merged.
@@ -86,16 +113,6 @@ This is the only risk register for BeaverLink. Risks are sorted with high-high f
 - **Owner:** Brady Hanna
 - **Response:** AGENTS.md points agents at these docs; one approval and green CI to merge.
 - **Trigger:** two PRs solve the same problem in different ways.
-
-### R9. Password reset email delivery is not configured
-
-- **Statement:** if SMTP is missing or misconfigured, password reset requests cannot deliver reset links, despite otherwise valid account recovery requests.
-- **Category:** Technical
-- **Likelihood:** Medium for new deployments, low once deployment configuration is reviewed.
-- **Impact:** High, because users cannot recover accounts.
-- **Owner:** Benjamin Smithynunta
-- **Response:** use Mailpit for local testing; configure SMTP variables only through environment configuration in deployed environments. The auth service reports missing configuration locally and rejects production reset requests without logging tokens or links.
-- **Trigger:** a valid reset request completes without an email in a mail-testing inbox or production mail-provider dashboard.
 
 ### R1. No partner email for hosting accounts
 
@@ -120,5 +137,5 @@ This is the only risk register for BeaverLink. Risks are sorted with high-high f
 
 ## Staging and Rollback Plan
 
-- **Staging (where changes are tried before users see them):** every PR runs CI and is tested locally. Vercel (#10) gets two environments: `dev` deploys to staging, and `main` deploys to production after it is checked on staging. Owner: Benjamin Smithynunta. Unblocked 2026-11-26 (R1). Waits on R10.
-- **Rollback (how a bad change is undone):** use the host's rollback to the previous production deployment (both Vercel and Cloudflare offer one), then revert the merge on `main` with a PR so the code matches. Schema changes ship as migrations with a tested down step. Owner: Benjamin Smithynunta. Unblocked 2026-11-26 (R1). Waits on R10.
+- **Staging (where changes are tried before users see them):** every PR runs CI, and Vercel builds a preview deployment of the frontend and API for every branch and PR, including `dev`. Vercel Authentication limits previews to team members. `dev` is checked on its preview before it is released to `main`, and each push to `main` deploys production. Owner: Benjamin Smithynunta. A preview with the auth service and a separate preview database waits on R10 (#12, #62).
+- **Rollback (how a bad change is undone):** in each Vercel project (`beaverlink`, `beaverlink-api`), use Instant Rollback to put the previous production deployment back, then revert the merge on `main` with a PR so the code matches what runs. Schema changes ship as migrations with a tested down step. Owner: Benjamin Smithynunta. Not rehearsed yet (#13).

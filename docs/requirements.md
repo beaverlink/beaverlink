@@ -1,6 +1,6 @@
 # BeaverLink Requirements
 
-Status at this commit: the backend scaffold (`GET /health`) and a frontend profile form that does not save yet. Everything marked *Planned* is not built yet. Priorities use MoSCoW (Must, Should, Could, Won't).
+Status at this commit: sign-up, sign-in, sign-out, and password reset work through the Better Auth service, the backend serves `GET /health`, and the profile form validates input but does not save it. Production runs the frontend and `/health` only; the auth service is not deployed yet (risk R10 in `docs/risks.md`). Everything marked *Planned* is not built yet. Priorities use MoSCoW (Must, Should, Could, Won't).
 
 ## Problem Statement
 
@@ -69,8 +69,10 @@ Each question is owned by whoever raised it. The owner gets the answer or brings
 
 | Question | Owner | Answer by |
 | --- | --- | --- |
-| Which free cloud host runs production? | Benjamin Smithynunta | 2026-11-08 |
-| How must alumni sign in? | Andy Nguyen | 2026-11-15 |
-| Will OSU enable the Graduway API, and may we store the data it returns? | Andy Nguyen | 2026-11-29 |
-| Which profile fields can the Graduway API read? | Andy Nguyen | 2026-11-29 |
+| Which profile form ships in the walking skeleton, and which of its fields the profile API stores (#70)? | Benjamin Smithynunta | 2026-12-13 |
 | Do embeddings improve matching enough to turn them on? | Tyler Quach | End of winter week 3 |
+
+Answered:
+
+- **Which free cloud host runs production?** Vercel, picked in #10 on 2026-11-15, with Supabase as hosted Postgres only.
+- **How must alumni sign in? Will OSU enable the Graduway API, and which fields can it read?** Answered by the profile data RFC (accepted 2026-11-08, `docs/rfcs/2026-10-25-profile-data-sign-in-andy-n.md`): everyone signs in with email and password through Better Auth, users enter their own profiles, and the Graduway API is not used for now. Google or LinkedIn sign-in can be added later without moving accounts.
