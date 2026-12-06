@@ -6,16 +6,16 @@ This is the only risk register for BeaverLink. Risks are sorted with high-high f
 
 ## Risks
 
-### R1. No partner email for hosting accounts
+### R10. Walking skeleton not end to end
 
-- **Statement:** if the partner does not give us an email to register the hosting accounts with, we cannot set up production in a way the partner owns, and the week 10 deployment may slip.
-- **Category:** Business
-- **Likelihood:** Low, because the email arrived on 2026-11-26.
+- **Statement:** if sign-up, the FastAPI token check, and profile save don't work together on `dev`, production can't be configured (env vars, auth service deploy), and the fall walking skeleton isn't met.
+- **Category:** Technical
+- **Likelihood:** High, because #48, #49, #64, and #69 are open as of 2026-12-06, and #49 and #69 build the profile form on different contracts.
 - **Impact:** High, because deployment is the fall milestone.
-- **Owner:** Benjamin Smithynunta
-- **Response:** asked the partner on 2026-11-06 and picked the host (#10). The partner sent the request to the OSU Foundation, whose Systems team reviewed it. Followed up with the Foundation on 2026-11-19, asking for the email by 2026-11-30. The Foundation created a shared mailbox on 2026-11-26; it forwards to the owner's ONID email, and the partner contact has it in Outlook.
-- **Trigger:** no email by 2026-11-08.
-- **Status:** triggered on 2026-11-08, resolved on 2026-11-26. #9 is closed, and #12 and #13 are unblocked.
+- **Owner:** Andy Nguyen
+- **Response:** decide which profile form ships, which fields the API takes, and the merge order (#70). Then release `dev` to `main` (#68), deploy auth (#62), set up production Supabase (#57), and test rollback (#13).
+- **Trigger:** fall week 10 ends without sign-up and profile save working on `dev`.
+- **Status:** triggered on 2026-12-06. Production serves the frontend and `/health` only.
 
 ### R2. No data-use terms
 
@@ -97,6 +97,17 @@ This is the only risk register for BeaverLink. Risks are sorted with high-high f
 - **Response:** use Mailpit for local testing; configure SMTP variables only through environment configuration in deployed environments. The auth service reports missing configuration locally and rejects production reset requests without logging tokens or links.
 - **Trigger:** a valid reset request completes without an email in a mail-testing inbox or production mail-provider dashboard.
 
+### R1. No partner email for hosting accounts
+
+- **Statement:** if the partner does not give us an email to register the hosting accounts with, we cannot set up production in a way the partner owns, and the week 10 deployment may slip.
+- **Category:** Business
+- **Likelihood:** Low, because the email arrived on 2026-11-26.
+- **Impact:** High, because deployment is the fall milestone.
+- **Owner:** Benjamin Smithynunta
+- **Response:** asked the partner on 2026-11-06 and picked the host (#10). The partner sent the request to the OSU Foundation, whose Systems team reviewed it. Followed up with the Foundation on 2026-11-19, asking for the email by 2026-11-30. The Foundation created a shared mailbox on 2026-11-26; it forwards to the owner's ONID email, and the partner contact has it in Outlook.
+- **Trigger:** no email by 2026-11-08.
+- **Status:** triggered on 2026-11-08, resolved on 2026-11-26. #9 is closed, and #12 and #13 are unblocked.
+
 ## External Prerequisites
 
 | Prerequisite | Needed for | Owner | Asked of | Asked or start-by | Status |
@@ -109,5 +120,5 @@ This is the only risk register for BeaverLink. Risks are sorted with high-high f
 
 ## Staging and Rollback Plan
 
-- **Staging (where changes are tried before users see them):** every PR runs CI and is tested locally. Vercel (#10) gets two environments: `dev` deploys to staging, and `main` deploys to production after it is checked on staging. Owner: Benjamin Smithynunta. Unblocked 2026-11-26 (R1). Lands by 2026-12-04 (fall week 10).
-- **Rollback (how a bad change is undone):** use the host's rollback to the previous production deployment (both Vercel and Cloudflare offer one), then revert the merge on `main` with a PR so the code matches. Schema changes ship as migrations with a tested down step. Owner: Benjamin Smithynunta. Unblocked 2026-11-26 (R1). Lands by 2026-12-04 (fall week 10).
+- **Staging (where changes are tried before users see them):** every PR runs CI and is tested locally. Vercel (#10) gets two environments: `dev` deploys to staging, and `main` deploys to production after it is checked on staging. Owner: Benjamin Smithynunta. Unblocked 2026-11-26 (R1). Waits on R10.
+- **Rollback (how a bad change is undone):** use the host's rollback to the previous production deployment (both Vercel and Cloudflare offer one), then revert the merge on `main` with a PR so the code matches. Schema changes ship as migrations with a tested down step. Owner: Benjamin Smithynunta. Unblocked 2026-11-26 (R1). Waits on R10.
