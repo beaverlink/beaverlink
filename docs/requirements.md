@@ -1,6 +1,6 @@
 # BeaverLink Requirements
 
-Status at this commit: the backend scaffold (`GET /health`) and a frontend profile form that does not save yet. Everything marked *Planned* is not built yet. Priorities use MoSCoW (Must, Should, Could, Won't).
+Status at this commit: sign-up, sign-in, sign-out, and password reset work through the Better Auth service, the backend serves `GET /health`, and the profile form validates input but does not save it. Production runs the frontend and `/health` only; the auth service is not deployed yet (risk R10 in `docs/risks.md`). Everything marked *Planned* is not built yet. Priorities use MoSCoW (Must, Should, Could, Won't).
 
 ## Problem Statement
 
@@ -34,7 +34,7 @@ At OSU Alumni Association networking events, students and alumni do not know who
 | NFR-1 | Privacy: development and CI use fake seed data only. | Must | No real names or emails in seed files or test fixtures (checked in review). |
 | NFR-2 | Security: authorization lives in the backend and secrets stay out of the repo and the frontend build. | Must | Every endpoint that touches user data has a test that rejects a missing or wrong token. |
 | NFR-3 | Portability: the database runs on plain PostgreSQL with pgvector. | Must | CI applies all migrations to the plain Postgres container it already runs. |
-| NFR-4 | Usability: signup is fast. | Should | Most of at least 5 test users finish profile and survey in under 5 minutes. |
+| NFR-4 | Usability: signup is fast. | Should | Most of at least 5 attendees at the first event BeaverLink is tested at finish profile and survey in under 5 minutes. |
 | NFR-5 | Explainability: match scores are not opaque. | Should | Same as FR-5's criterion. |
 
 ## Constraints
@@ -53,8 +53,8 @@ Limits the team did not choose:
 
 | Metric | Target | Decision rule | How we collect it |
 | --- | --- | --- | --- |
-| Attendees who finish the event survey before the event | 60% | Below 60% at the first pilot event: shorten the survey or add profile auto-fill before the next event. | Survey completions in the database divided by the event's attendee list. |
-| Time to finish profile and survey | Under 5 minutes for most users | If most of 5 test users take longer, cut or reorder survey questions. | Timed usability sessions. |
+| Attendees who finish the event survey before the event | 60% | Below 60% at the first event BeaverLink is tested at: shorten the survey or add profile auto-fill before the next event. | Survey completions in the database divided by the event's attendee list. |
+| Time to finish profile and survey | Under 5 minutes for most users | If most of the first 5 attendees take longer, cut or reorder survey questions. | Time from account creation to the saved survey, from the database. |
 
 ## Non-Goals
 
@@ -69,8 +69,10 @@ Each question is owned by whoever raised it. The owner gets the answer or brings
 
 | Question | Owner | Answer by |
 | --- | --- | --- |
-| Which free cloud host runs production? | Benjamin Smithynunta | 2026-11-08 |
-| How must alumni sign in? | Andy Nguyen | 2026-11-15 |
-| Will OSU enable the Graduway API, and may we store the data it returns? | Andy Nguyen | 2026-11-29 |
-| Which profile fields can the Graduway API read? | Andy Nguyen | 2026-11-29 |
+| Which profile form ships in the walking skeleton, and which of its fields the profile API stores (#70)? | Benjamin Smithynunta | 2026-12-13 |
 | Do embeddings improve matching enough to turn them on? | Tyler Quach | End of winter week 3 |
+
+Answered:
+
+- **Which free cloud host runs production?** Vercel, picked in #10 on 2026-11-15, with Supabase as hosted Postgres only.
+- **How must alumni sign in? Will OSU enable the Graduway API, and which fields can it read?** Answered by the profile data RFC (accepted 2026-11-08, `docs/rfcs/2026-10-25-profile-data-sign-in-andy-n.md`): everyone signs in with email and password through Better Auth, users enter their own profiles, and the Graduway API is not used for now. Google or LinkedIn sign-in can be added later without moving accounts.
